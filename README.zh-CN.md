@@ -11,6 +11,8 @@
   · <a href="#快速上手">快速上手</a> · <a href="https://github.com/pasariga/snapline/issues/new/choose">问题反馈</a>
 </p>
 
+[Windows 安装包](https://github.com/pasariga/snapline/releases/download/v1.6.2-windows.2/Snapline-1.6.2-windows.2-win-x64-Setup.exe) · [便携版](https://github.com/pasariga/snapline/releases/download/v1.6.2-windows.2/Snapline-1.6.2-windows.2-win-x64-Portable.exe)
+
 ![Windows 版 Snapline 晾衣杆上挂着三张示例图，右侧显示清空按钮](docs/windows-shelf.jpg)
 
 *由本 Windows 修改版使用示例图渲染。[观看上游演示](docs/demo.mp4)。*
