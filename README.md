@@ -11,6 +11,8 @@
   · <a href="#get-started">Quick start</a> · <a href="https://github.com/pasariga/snapline/issues/new/choose">Feedback</a>
 </p>
 
+[Windows installer](https://github.com/pasariga/snapline/releases/download/v1.6.2-windows.2/Snapline-1.6.2-windows.2-win-x64-Setup.exe) · [Portable executable](https://github.com/pasariga/snapline/releases/download/v1.6.2-windows.2/Snapline-1.6.2-windows.2-win-x64-Portable.exe)
+
 ![Three sample screenshots on the Snapline Windows shelf, with the Clear all button at the right](docs/windows-shelf.jpg)
 
 *Rendered by this Windows edition using sample images. [Watch the upstream demo](docs/demo.mp4).*
