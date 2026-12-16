@@ -19,6 +19,20 @@
 
 Say you’re writing a bug report, collecting slides from a lecture, or grabbing a reference for a chat. Snapline hangs each new capture on a clothesline at the top of your screen. Move your pointer to the top edge to bring it back, then copy or drag the screenshot straight into the app you’re using.
 
+## Cross-platform preview
+
+This development branch adds an offline workflow: select and order screenshots, write captions, and export a report. It does not replace the Windows stable release linked above.
+
+| Platform | Preview workflow | Not covered by automated checks |
+|---|---|---|
+| Windows | Review a selected sequence and export editable DOCX | Mixed monitor DPI, full desktop drag-out, Office/WPS rendering |
+| macOS | Review selected captures in the native menu-bar app and export a report | Window interactions on physical Macs, signing and notarization |
+| Linux | Arrange local pictures and export editable DOCX from Qt | The full capture experience varies between desktop environments; inspect the Linux guide |
+
+[Windows report guide](docs/PICTURE-REPORT.md) · [Mac report guide](docs/PICTURE-REPORT-MAC.md) · [Linux preview guide](linux/README.md) · [Native CI](https://github.com/pasariga/snapline/actions/workflows/native-preview.yml?query=branch%3Apreview%2Fthree-platform-20261216)
+
+There is no automatic redaction. Review report content and save to a local, unsynced directory before sharing it. Do not install development packages over a stable copy.
+
 ## What you can do
 
 These features come from [upstream Snapline](https://github.com/mohabujubara/snapline).

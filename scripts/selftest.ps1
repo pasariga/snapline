@@ -2,7 +2,7 @@
 # and reports what the app did: window placement, styles, hung files and the log.
 $ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $PSScriptRoot
-$exe = Join-Path $root 'src\Snapline\bin\Debug\net8.0-windows10.0.19041.0\Snapline.exe'
+$exe = Join-Path $root 'src\Snapline\bin\Debug\net10.0-windows10.0.19041.0\Snapline.exe'
 $inbox = Join-Path $env:LOCALAPPDATA 'Snapline\Screenshots'
 $settings = Join-Path $env:LOCALAPPDATA 'Snapline\settings.json'
 $log = Join-Path $env:LOCALAPPDATA 'Snapline\log.txt'

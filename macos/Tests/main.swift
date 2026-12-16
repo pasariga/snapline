@@ -82,3 +82,52 @@ for _ in 1...32 { try limit.add(UUID(), png: one) }
 rejected { try limit.add(UUID(), png: one) }
 rejected { try draft.add(c, png: Data(count: ReportDraft.maxBytes)) }
 print("Selection, limits, numbering, path guards and 1/16 exclusive save passed")
+
+// Same fixture and ordering as ci/staging/check_docx.py. Generate the draft
+// in a different order and move the portrait step to the end.
+var word = ReportDraft()
+func saveWord(_ value: ReportDraft, _ name: String, rtl: Bool = false) throws {
+    try value.export(to: file(name), outside: managed, rtl: rtl, format: .docx)
+}
+rejected { try saveWord(word, "empty.docx") }
+word.title = "Offline walkthrough"
+let colors = ["green", "blue", "red"]
+for (id, color) in zip([c, a, b], colors) {
+    let source = file("private-synthetic-source-\(color).png")
+    try word.add(id, png: Data(contentsOf: source))
+}
+word.setCaption("Start <sample> & inspect", for: a)
+word.setCaption("实验记录 · 中文", for: b)
+word.setCaption("Result \"42\"", for: c)
+word.move(c, by: 1)
+word.move(c, by: 1)
+try saveWord(word, "report.docx")
+try saveWord(word, "same.DOCX")
+try fm.createSymbolicLink(at: file("linked.docx"), withDestinationURL: file("one.png"))
+for name in ["report.docx", "linked.docx", "storage/blocked.docx", "alias/out.docx",
+             "wrong.html", ".hidden.docx", "report.docx.html"] {
+    rejected { try saveWord(locked, name) }
+}
+rejected { try word.export(to: file("wrong.docx"), outside: managed, rtl: false) }
+var bad = ReportDraft()
+try bad.add(a, png: one)
+try bad.add(b, png: Data([0]))
+rejected { try saveWord(bad, "partial.docx") }
+precondition(!fm.fileExists(atPath: file("partial.docx").path))
+var rtlDraft = locked
+rtlDraft.setCaption("أهلا\n文本\u{0} & \"'", for: a)
+let frozen = rtlDraft
+var wordWinners = 0
+DispatchQueue.concurrentPerform(iterations: 16) { _ in
+    do {
+        try saveWord(frozen, "race.docx", rtl: true)
+        lock.lock()
+        wordWinners += 1
+        lock.unlock()
+    } catch {}
+}
+precondition(wordWinners == 1)
+try saveWord(limit, "max.docx")
+let wordLeftovers = try fm.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".partial") }
+precondition(wordLeftovers.isEmpty)
+print("DOCX: order, format mismatch, path guards, partial cleanup, 32 steps and 1/16 save passed")

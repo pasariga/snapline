@@ -1,7 +1,7 @@
 # Checks that the strip takes the pointer over a photo and lets it through beside one.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$exe = Join-Path $root 'src\Snapline\bin\Debug\net8.0-windows10.0.19041.0\Snapline.exe'
+$exe = Join-Path $root 'src\Snapline\bin\Debug\net10.0-windows10.0.19041.0\Snapline.exe'
 Add-Type @"
 using System; using System.Runtime.InteropServices; using System.Text;
 public static class K {

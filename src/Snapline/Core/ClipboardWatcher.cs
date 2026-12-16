@@ -70,7 +70,7 @@ public sealed class ClipboardWatcher : IDisposable
     {
         try
         {
-            IDataObject data;
+            IDataObject? data;
             try { data = Clipboard.GetDataObject(); }
             catch { return; }
             if (data is null) return;

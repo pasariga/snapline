@@ -24,6 +24,12 @@ $publishArgs = @('publish', $proj, '-c', 'Release', '-r', 'win-x64', '-o', $outD
     "-p:Version=$Version")
 $publishArgs += if ($Portable) { '--self-contained', 'true', '-p:EnableCompressionInSingleFile=true' }
                 else { '--self-contained', 'false' }
+if ($Portable) {
+    # Single-file builds add the ILLink SDK task and win-x64 RID to the graph.
+    $lock = Join-Path $root 'ci/staging/windows-x64.lock.json'
+    if (-not (Test-Path -LiteralPath $lock -PathType Leaf)) { throw 'Missing Windows packaging lock.' }
+    $publishArgs += @('-p:RestoreLockedMode=true', "-p:NuGetLockFilePath=$lock")
+}
 dotnet @publishArgs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 $builtExe = Join-Path $outDir 'Snapline.exe'

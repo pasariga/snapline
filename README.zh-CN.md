@@ -19,6 +19,20 @@
 
 上课截了几页课件，写报告要贴图，或者聊天时想发刚刚截到的画面？Snapline 会把新截图自动挂到桌面顶部的“晾衣杆”上。把鼠标移到屏幕顶边，截图就能随手复制或拖走，少开一次资源管理器。
 
+## 三平台预览
+
+这是开发分支，增加了「选图 → 排序 → 写图注 → 导出」的离线工作流，不替换上面的 Windows 稳定版。
+
+| 平台 | 预览流程 | 自动检查未覆盖 |
+|---|---|---|
+| Windows | 审阅所选截图，导出可编辑 DOCX | 混合缩放多屏、桌面拖出、Word/WPS 实际显示 |
+| macOS | 在原生菜单栏应用中选择截图并生成报告 | 真机窗口操作、正式签名和公证 |
+| Linux | 在 Qt 窗口中整理图片并导出可编辑 DOCX | 截图和剪贴板行为因桌面环境而异，详见 Linux 指南 |
+
+[Windows 图文报告](docs/PICTURE-REPORT.md) · [macOS 图文报告](docs/PICTURE-REPORT-MAC.md) · [Linux 预览指南](linux/README.md) · [原生构建与测试](https://github.com/pasariga/snapline/actions/workflows/native-preview.yml?query=branch%3Apreview%2Fthree-platform-20261216)
+
+不会自动打码。分享前请检查截图，并将报告保存到未同步的本地目录。不要用开发包覆盖稳定版。
+
 ## 你可以用它做什么
 
 这些功能来自[上游 Snapline](https://github.com/mohabujubara/snapline)。

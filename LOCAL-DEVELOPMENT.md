@@ -11,7 +11,8 @@ previews are optional and disabled by default.
 
 ## Build from a fresh clone
 
-Requirements: Windows 10/11 x64, .NET 8 SDK, Internet for NuGet restore.
+Requirements: a serviced Windows x64 desktop, .NET 10 SDK, Internet for NuGet restore.
+See [runtime and Windows compatibility](docs/WINDOWS-RUNTIME.md) before packaging.
 No local SDK directory, credentials, screenshot files or installed Snapline copy
 is required. The project pins its Vortice dependencies in Snapline.csproj;
 Windows SDK references are resolved by the .NET SDK. Font licenses and MIT
@@ -31,7 +32,7 @@ settings. There are no API keys or server-side components required.
 
 ## Build Windows x64 release files
 
-With Inno Setup 6 and the .NET 8 SDK, run `.\scripts\build.ps1 -Installer` from
+With Inno Setup 6 and the .NET 10 SDK, run `.\scripts\build.ps1 -Installer` from
 the repository root. The Setup, self-contained Portable and SHA-256 files
 appear under `dist/release/<version>`. The version is taken from
 `Snapline.csproj` unless `-Version` is provided.
@@ -39,13 +40,15 @@ appear under `dist/release/<version>`. The version is taken from
 GitHub Actions builds downloadable candidates with a read-only token. To
 prepare a release, use the artifacts for the selected commit, verify
 `SHA256SUMS.txt`, and create a draft with [the bilingual release notes](docs/RELEASE-NOTES.md).
-Do not publish while acceptance testing is pending.
+Do not publish while acceptance testing is pending. The installer and ordinary
+portable builds share settings with stable. Use a disposable Windows account;
+do not install a preview over a stable installation.
 
 ## Isolated regression checks
 
 ```powershell
 $env:SNAPLINE_TEST_PROFILE='SnaplineDeveloperTests'
-$exe='.\src\Snapline\bin\Release\net8.0-windows10.0.19041.0\Snapline.exe'
+$exe='.\src\Snapline\bin\Release\net10.0-windows10.0.19041.0\Snapline.exe'
 & $exe --session-selftest "$PWD\test-results\behavior.json"
 & $exe --animation-bench retained "$PWD\test-results\flight.json"
 ```

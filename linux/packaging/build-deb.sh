@@ -17,7 +17,7 @@ if [ -e "$dest" ] || [ -L "$dest" ]; then
   echo "Won't overwrite $dest" >&2
   exit 1
 fi
-work=$(mktemp -d)
+work=$(mktemp -d -- "$output/.snapline-deb.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 root="$work/pkg"
 install -d "$root/DEBIAN" "$root/usr/bin" "$root/usr/lib/snapline-preview" \
@@ -61,6 +61,6 @@ DESKTOP
 install -m 0644 "$src/../LICENSE" "$root/usr/share/doc/snapline-preview/copyright"
 install -m 0644 "$src/README.md" "$root/usr/share/doc/snapline-preview/README.md"
 dpkg-deb --root-owner-group --build "$root" "$work/build.deb"
-# Reserve the destination exclusively before copying (matching the no-clobber UX).
-(set -C; cat "$work/build.deb" >"$dest")
+# Expose only a complete package and never overwrite a concurrent build.
+ln -T -- "$work/build.deb" "$dest"
 printf '%s\n' "$dest"

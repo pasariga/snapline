@@ -5,7 +5,7 @@
 # Needs ffmpeg on the PATH or in $env:FFMPEG.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$exe = Join-Path $root 'src\Snapline\bin\Debug\net8.0-windows10.0.19041.0\Snapline.exe'
+$exe = Join-Path $root 'src\Snapline\bin\Debug\net10.0-windows10.0.19041.0\Snapline.exe'
 $frames = Join-Path $env:TEMP 'snapline-frames'
 $ffmpeg = if ($env:FFMPEG) { $env:FFMPEG } else { 'ffmpeg' }
 

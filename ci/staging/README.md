@@ -8,15 +8,15 @@ and setup actions use the read-only repository token where needed; checkout does
 not persist credentials. Hosted logs and checked-in files would be **public**:
 only reviewable source and generated synthetic fixtures belong here.
 
-- Windows: pin SDK 8.0.428 for baseline compatibility, restore the application in
+- Windows: pin SDK 10.0.405 for the supported runtime candidate, restore the application in
   locked mode, build WPF, run the synthetic session and storyboard tests and generate a synthetic DOCX.
-  [.NET 8 is out of support](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core).
+  [.NET runtime support](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core).
   Revisit the SDK, lock file and production packaging before a public release.
 - macOS: compile the AppKit target for Apple Silicon and Intel and run the report/HTML checks, including
   the Mac-specific pixel conversion. No screenshot permissions or signing.
 - Linux: run Qt in offscreen mode. Zero tests or any skipped test fail this job.
   Use CPython 3.12 on Ubuntu 24.04 x64 with the Linux project's hashed wheels.
-- Windows and Linux use **the same reader-side DOCX contract**. It follows each
+- The report checks use **the same reader-side DOCX contract**. It follows each
   drawing relationship to verify selection, ordering, captions, alt text and
   sizing, without exporting files from the runner. This does not substitute for
   desktop UI tests, Office rendering, or camera/screen-permission tests.

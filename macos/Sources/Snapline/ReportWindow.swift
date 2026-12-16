@@ -92,7 +92,9 @@ private struct ReportComposer: View {
                 Button(L("Close draft")) { owner.close() }.keyboardShortcut(.cancelAction)
                 Spacer()
                 if owner.busy { ProgressView().controlSize(.small) }
-                Button(L("Save offline HTML…")) { save() }
+                Button(L("Save offline HTML…")) { save(.html) }
+                    .disabled(draft.steps.isEmpty)
+                Button(L("Save editable DOCX…")) { save(.docx) }
                     .disabled(draft.steps.isEmpty).buttonStyle(.borderedProminent)
             }
         }
@@ -169,11 +171,11 @@ private struct ReportComposer: View {
         }
     }
 
-    private func save() {
+    private func save(_ format: ReportDraft.Format) {
         guard !owner.busy, !draft.steps.isEmpty else { return }
         let panel = NSSavePanel()
-        panel.nameFieldStringValue = "Snapline.html"
-        panel.allowedContentTypes = [.html]
+        panel.nameFieldStringValue = "Snapline." + format.rawValue
+        panel.allowedContentTypes = [UTType(filenameExtension: format.rawValue) ?? .data]
         panel.message = L("Choose a new name in a local folder outside Snapline storage.")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let snapshot = draft
@@ -184,7 +186,7 @@ private struct ReportComposer: View {
             defer { owner.busy = false }
             do {
                 try await Task.detached(priority: .userInitiated) {
-                    try snapshot.export(to: url, outside: folder, rtl: rtl)
+                    try snapshot.export(to: url, outside: folder, rtl: rtl, format: format)
                 }.value
                 NSWorkspace.shared.activateFileViewerSelecting([url])
             } catch {

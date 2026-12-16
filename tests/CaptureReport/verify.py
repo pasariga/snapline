@@ -1,4 +1,4 @@
-"""Run: python tests/CaptureReport/verify.py [new-output-folder]. Needs .NET 8, Pillow and python-docx."""
+"""Run: python tests/CaptureReport/verify.py [new-output-folder]. Needs .NET 10, Pillow and python-docx."""
 import hashlib
 import subprocess
 import sys

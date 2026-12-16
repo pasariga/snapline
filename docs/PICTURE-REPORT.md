@@ -48,14 +48,14 @@ in their original slots. **Save DOCX** is always a separate action.
 
 ## Verification
 
-Run `dotnet run --project tests/Storyboard -c Release` with .NET 8 for the
+Run `dotnet run --project tests/Storyboard -c Release` with .NET 10 for the
 headless review-to-document checks. On Windows additionally open a checked
 thumbnail after skipping two rows. Type captions, use the shortcuts in both
 directions, zoom, navigate rapidly between contrasting pictures, and ensure a
 previous preview never appears under the wrong caption. Test Esc and Apply
 separately, and verify the actual-size view after moving between mixed-DPI displays.
 
-With .NET 8, Python 3, Pillow and python-docx, run
+With .NET 10, Python 3, Pillow and python-docx, run
 `python tests/CaptureReport/verify.py NEW_FOLDER` from the checkout.
 This creates four synthetic inputs and exports two documents through the
 production writer without loading WPF. The optional validator under

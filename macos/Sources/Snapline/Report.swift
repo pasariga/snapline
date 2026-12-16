@@ -42,10 +42,15 @@ struct ReportDraft: Sendable {
         steps[i].caption = String(value.prefix(400))
     }
 
+    enum Format: String, Sendable { case html, docx }
+
     /// Write one step at a time, avoiding a second in-memory report copy.
-    func export(to url: URL, outside managedFolder: URL, rtl: Bool) throws {
+    func export(to url: URL, outside managedFolder: URL, rtl: Bool, format: Format = .html) throws {
         guard !steps.isEmpty else { throw Failure.selection }
-        try ReportFile.create(url, outside: managedFolder) { output in
+        try ReportFile.create(url, outside: managedFolder, format: format) { output in
+            if format == .docx {
+                return try ReportDOCX.write(self, rtl: rtl, to: output)
+            }
             func write(_ str: String) throws { try output.write(contentsOf: Data(str.utf8)) }
 
             let heading = Self.escaped(String(title.prefix(160)).trimmingCharacters(in: .whitespacesAndNewlines))
@@ -85,7 +90,7 @@ struct ReportDraft: Sendable {
         }
     }
 
-    private static func escaped(_ source: String) -> String {
+    static func escaped(_ source: String) -> String {
         source.replacingOccurrences(of: "&", with: "&amp;")
             .replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;")
@@ -98,8 +103,8 @@ struct ReportDraft: Sendable {
 /// publishes without replacing a prior file, even if two saves race. A
 /// filesystem without hard links fails closed rather than overwriting.
 private enum ReportFile {
-    static func create(_ url: URL, outside managed: URL, write: (FileHandle) throws -> Void) throws {
-        guard url.isFileURL, url.pathExtension.lowercased() == "html",
+    static func create(_ url: URL, outside managed: URL, format: ReportDraft.Format, write: (FileHandle) throws -> Void) throws {
+        guard url.isFileURL, url.pathExtension.lowercased() == format.rawValue,
               !url.lastPathComponent.hasPrefix("."), !url.path.utf8.contains(0) else {
             throw ReportDraft.Failure.destination
         }
@@ -117,6 +122,12 @@ private enum ReportFile {
         #endif
         let directory = try openFolder(canonical)
         defer { close(directory) }
+
+        // A common retry should not write another copy of every image.
+        // This check is only an optimization. linkat below is authoritative.
+        var info = stat()
+        guard fstatat(directory, url.lastPathComponent, &info, AT_SYMLINK_NOFOLLOW) != 0,
+              errno == ENOENT else { throw ReportDraft.Failure.save }
 
         let tmp = ".snapline-" + UUID().uuidString + ".partial"
         let fd = openat(directory, tmp, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_NOFOLLOW, 0o600)
