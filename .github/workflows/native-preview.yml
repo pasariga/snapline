@@ -219,18 +219,21 @@ jobs:
           context=$(mktemp -d)
           export SOURCE_DATE_EPOCH
           SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
-          sh linux/packaging/build-deb.sh '1.7.0~preview1' "$context"
-          mv "$context/snapline-preview_1.7.0~preview1_all.deb" "$context/candidate.deb"
+          version='1.7.0~preview2'
+          asset="snapline-preview_${version}_all.deb"
+          sh linux/packaging/build-deb.sh "$version" "$context"
+          test "$(dpkg-deb -f "$context/$asset" Version)" = "$version"
+          cp "$context/$asset" "$context/candidate.deb"
+          rm -- "$context/$asset"
           sha256sum "$context/candidate.deb"
-          cp ci/staging/check-install.sh "$context/"
+          cp ci/staging/check-install.sh ci/staging/check-wayland.py "$context/"
           docker build -t snapline-deb-test -f ci/staging/Dockerfile.debian-test "$context"
           docker run --rm --network none --env SNAPLINE_DISPOSABLE_CI=yes snapline-deb-test
           out="$RUNNER_TEMP/linux-tested-release"
           mkdir -p "$out"
-          asset='snapline-preview_1.7.0~preview1_all.deb'
           cp "$context/candidate.deb" "$out/$asset"
-          (cd "$out" && sha256sum "$asset" > SHA256SUMS.txt)
-      - name: Retain the exact Linux candidate that passed install and X11 launch
+          (cd "$out" && sha256sum "$asset" > SHA256SUMS.txt && sha256sum -c SHA256SUMS.txt)
+      - name: Retain the exact Linux candidate that passed X11 and Wayland launch
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: snapline-linux-tested

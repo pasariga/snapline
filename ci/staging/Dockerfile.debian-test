@@ -7,8 +7,9 @@ FROM debian:trixie-slim@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe
 COPY candidate.deb /tmp/
 RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     xvfb xauth x11-utils fonts-dejavu-core desktop-file-utils util-linux \
+    sway wl-clipboard wtype qt6-wayland \
     /tmp/candidate.deb && \
     desktop-file-validate /usr/share/applications/snapline-preview.desktop && \
     dpkg-query -W snapline-preview python3-pil
-COPY check-install.sh /tmp/
+COPY check-install.sh check-wayland.py /tmp/
 CMD ["sh", "/tmp/check-install.sh"]

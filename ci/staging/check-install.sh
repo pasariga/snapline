@@ -28,6 +28,10 @@ done
 echo 'No Snapline window appeared.' >&2
 exit 1
 USER
+# Run the real Wayland smoke as an unprivileged local user before purge.
+unset DISPLAY QT_QPA_PLATFORM
+setpriv --reuid=nobody --regid=nogroup --clear-groups --no-new-privs \
+    /usr/bin/python3 -I /tmp/check-wayland.py
 dpkg --purge snapline-preview
 for path in /usr/bin/snapline-preview /usr/lib/snapline-preview \
     /usr/share/applications/snapline-preview.desktop /usr/share/doc/snapline-preview; do
