@@ -1,0 +1,4 @@
+# Reproducible CI environment only: Linux x86-64 CPython 3.12, glibc >= 2.34.
+PySide6-Essentials==6.10.3 --hash=sha256:5fb32b48010f513335a2166ac3df279c5996fb96402fd91a4875fc717fe55de0
+shiboken6==6.10.3 --hash=sha256:99e8ac3319a2c93a4a8f8bb4512d71a9d43bc9f226f094a80a728d6dcc3e4826
+Pillow==12.3.0 --hash=sha256:78cb2c6865a35ab8ff8b75fd122f6033b92a62c82801110e48ddd6c936a45d91

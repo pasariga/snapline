@@ -584,6 +584,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         toggleItem.keyEquivalentModifierMask = [.control, .option]
         menu.addItem(toggleItem)
 
+        menu.addItem(ClosureMenuItem(L("Create picture report…")) { [weak self] in
+            guard let self else { return }
+            self.setRevealed(false)
+            ReportWindow.show(line: self.line)
+        })
+
         let clearItem = ClosureMenuItem(L("Take everything down")) { [weak self] in
             self?.line.clear()
         }

@@ -53,6 +53,7 @@ public sealed class AppController : IDisposable
     private POINT _restingAt;
     private bool _buttonWasDown;
     private bool _clearPending;
+    private bool _reportOpen;
 
     public AppController(bool testing = false)
     {
@@ -268,7 +269,7 @@ public sealed class AppController : IDisposable
 
     private void Reveal(bool pinned = false, double peekFor = 0, string reason = "edge")
     {
-        if (!_isPresent) return;
+        if (!_isPresent || _reportOpen) return;
         if (!_isRevealed) Log.Notice($"Reveal: {reason}");
         if (pinned) _pinned = true;
         if (peekFor > 0) _peekUntil = DateTime.Now.AddSeconds(peekFor);
@@ -321,7 +322,7 @@ public sealed class AppController : IDisposable
 
     private static bool ButtonDown() => (GetAsyncKeyState(0x01) < 0) || (GetAsyncKeyState(0x02) < 0) || (GetAsyncKeyState(0x04) < 0);
 
-    private bool InteractionBusy => _clearPending || _line.MenuOpen || _line.PressedId is not null
+    private bool InteractionBusy => _reportOpen || _clearPending || _line.MenuOpen || _line.PressedId is not null
         || _line.DraggingId is not null || DragSource.IsDragging || _panel.Canvas.RopeDragging
         || Application.Current.Windows.Cast<Window>().Any(w=>w.IsVisible && (w is MarkupWindow or NoteWindow or SettingsWindow));
 
@@ -463,6 +464,9 @@ public sealed class AppController : IDisposable
         menu.Opened += (_, _) => _line.MenuOpen = true;
         menu.Closed += (_, _) => _line.MenuOpen = false;
         menu.Items.Add(PeggedControl.MenuItemFor(_isRevealed ? Strings.HideLine : Strings.ShowLine, Toggle, Settings.Current.HotKey));
+        var report = PeggedControl.MenuItemFor(ReportWindow.Command, CreateReport);
+        report.IsEnabled = !_reportOpen && ReportCandidates().Any();
+        menu.Items.Add(report);
         var clear = PeggedControl.MenuItemFor(Strings.TakeEverythingDown, RequestClearAll);
         clear.IsEnabled = _line.LiveCount > 0;
         menu.Items.Add(clear);
@@ -522,6 +526,23 @@ public sealed class AppController : IDisposable
         menu.Items.Add(PeggedControl.MenuItemFor(Strings.About, ShowAbout));
         menu.Items.Add(PeggedControl.MenuItemFor(Strings.Quit, () => Application.Current.Shutdown()));
         return menu;
+    }
+
+    private IEnumerable<Pegged> ReportCandidates() =>
+        _line.Items.Where(item => !item.Flying && !item.Falling && !_line.IsNote(item.Id));
+
+    private void CreateReport()
+    {
+        if (_reportOpen) return;
+        var captures = ReportCandidates().ToList();
+        if (captures.Count == 0) return;
+        _reportOpen = true;
+        SetRevealed(false);
+        try
+        {
+            new ReportWindow(captures, id => _line.Find(id) is { Falling: false }).ShowDialog();
+        }
+        finally { _reportOpen = false; }
     }
 
     private void ShowAbout()

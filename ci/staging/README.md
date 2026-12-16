@@ -1,0 +1,40 @@
+# Native preview checks
+
+The [workflow](../../.github/workflows/native-preview.yml) only accepts pushes to
+`preview/three-platform-20261216` in the public upstream. It requires the Windows report and storyboard,
+the Mac report and the Linux Qt editor to be present together. No signing,
+installers, third-party uploads, cache or deliverable artifacts. Only the checkout
+and setup actions use the read-only repository token where needed; checkout does
+not persist credentials. Hosted logs and checked-in files would be **public**:
+only reviewable source and generated synthetic fixtures belong here.
+
+- Windows: pin SDK 8.0.428 for baseline compatibility, restore the application in
+  locked mode, build WPF, run the synthetic session and storyboard tests and generate a synthetic DOCX.
+  [.NET 8 is out of support](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core).
+  Revisit the SDK, lock file and production packaging before a public release.
+- macOS: compile the AppKit target for Apple Silicon and Intel and run the report/HTML checks, including
+  the Mac-specific pixel conversion. No screenshot permissions or signing.
+- Linux: run Qt in offscreen mode. Zero tests or any skipped test fail this job.
+  Use CPython 3.12 on Ubuntu 24.04 x64 with the Linux project's hashed wheels.
+- Windows and Linux use **the same reader-side DOCX contract**. It follows each
+  drawing relationship to verify selection, ordering, captions, alt text and
+  sizing, without exporting files from the runner. This does not substitute for
+  desktop UI tests, Office rendering, or camera/screen-permission tests.
+
+Local commands from the integrated project root:
+
+    actionlint .github/workflows/*.yml
+    QT_QPA_PLATFORM=offscreen python -m ci.staging.check_linux
+    python -m ci.staging.check_docx --linux
+
+For the Windows report, run the existing CaptureReport verification in a new
+synthetic directory, then use `python -m ci.staging.check_docx DIR/report.docx`.
+Review all pins before activation. Runner OS images and Xcode are not frozen.
+
+This is not a release or PR check. The separate Windows package workflow
+excludes this preview branch on push, manual dispatch and PRs. A skipped job
+is not a pass. Verify all three jobs on the **same commit** before relying on
+a result. Native builds do not establish interactive desktop compatibility.
+Only standard [hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+on the public repository are in scope. Do not use larger runners, private repos,
+paid minutes, secrets or artifacts. See [Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions).

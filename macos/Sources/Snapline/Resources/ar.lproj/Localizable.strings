@@ -103,3 +103,26 @@
 "Blue plastic" = "بلاستيك أزرق";
 "Green plastic" = "بلاستيك أخضر";
 "Yellow plastic" = "بلاستيك أصفر";
+
+/* Picture report */
+"Create picture report…" = "إنشاء تقرير مصوّر…";
+"Picture report" = "تقرير مصوّر";
+"Report title" = "عنوان التقرير";
+"Select captures from the line. Only the steps below will be saved." = "اختر لقطات من الحبل. لن تُحفظ إلا الخطوات أدناه.";
+"Add capture" = "إضافة لقطة";
+"No steps selected" = "لم تختر أي خطوات";
+"Take a screenshot, then choose its thumbnail above." = "التقط صورة للشاشة ثم اختر صورتها المصغرة أعلاه.";
+"Review each frozen image before sharing. Closing discards this draft." = "راجع كل صورة محفوظة قبل المشاركة. تُحذف المسودة عند إغلاق النافذة.";
+"Close draft" = "إغلاق المسودة";
+"Save offline HTML…" = "حفظ ملف HTML محلي…";
+"Back to report" = "العودة إلى التقرير";
+"OK" = "موافق";
+"Preview image" = "معاينة الصورة";
+"Caption" = "شرح الصورة";
+"Move up" = "نقل لأعلى";
+"Move down" = "نقل لأسفل";
+"Remove step" = "إزالة الخطوة";
+"Start a new report after 32 steps or 48 MiB of images." = "ابدأ تقريرًا جديدًا بعد ٣٢ خطوة أو ٤٨ ميبيبايت من الصور.";
+"Cannot add this capture. Use a local still up to 24 MP and 32 MiB." = "تعذرت إضافة هذه اللقطة. استخدم صورة محلية ثابتة لا تتجاوز ٢٤ ميغابكسل و٣٢ ميبيبايت.";
+"Choose a new name in a local folder outside Snapline storage." = "اختر اسمًا جديدًا في مجلّد محلي خارج مجلّد Snapline.";
+"Not saved. Try a new name in a local, unlinked folder outside Snapline." = "لم يُحفظ التقرير. جرّب اسمًا جديدًا في مجلّد محلي غير مرتبط خارج مجلّد Snapline.";

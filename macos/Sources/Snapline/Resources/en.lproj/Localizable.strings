@@ -33,3 +33,26 @@
 
 /* PeggedView */
 "Copied" = "Copied";
+
+/* Picture report */
+"Create picture report…" = "Create picture report…";
+"Picture report" = "Picture report";
+"Report title" = "Report title";
+"Select captures from the line. Only the steps below will be saved." = "Select captures from the line. Only the steps below will be saved.";
+"Add capture" = "Add capture";
+"No steps selected" = "No steps selected";
+"Take a screenshot, then choose its thumbnail above." = "Take a screenshot, then choose its thumbnail above.";
+"Review each frozen image before sharing. Closing discards this draft." = "Review each frozen image before sharing. Closing discards this draft.";
+"Close draft" = "Close draft";
+"Save offline HTML…" = "Save offline HTML…";
+"Back to report" = "Back to report";
+"OK" = "OK";
+"Preview image" = "Preview image";
+"Caption" = "Caption";
+"Move up" = "Move up";
+"Move down" = "Move down";
+"Remove step" = "Remove step";
+"Start a new report after 32 steps or 48 MiB of images." = "Start a new report after 32 steps or 48 MiB of images.";
+"Cannot add this capture. Use a local still up to 24 MP and 32 MiB." = "Cannot add this capture. Use a local still up to 24 MP and 32 MiB.";
+"Choose a new name in a local folder outside Snapline storage." = "Choose a new name in a local folder outside Snapline storage.";
+"Not saved. Try a new name in a local, unlinked folder outside Snapline." = "Not saved. Try a new name in a local, unlinked folder outside Snapline.";

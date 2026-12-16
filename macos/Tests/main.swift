@@ -1,0 +1,84 @@
+import Foundation
+
+func rejected(_ action: () throws -> Void) {
+    do {
+        try action()
+        fatalError("operation should have been rejected")
+    } catch {}
+}
+
+let folder = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true).resolvingSymlinksInPath()
+func file(_ name: String) -> URL { folder.appendingPathComponent(name) }
+let managed = file("storage")
+let fm = FileManager.default
+let a = UUID(), b = UUID(), c = UUID()
+let one = try Data(contentsOf: file("one.png"))
+let two = try Data(contentsOf: file("two.png"))
+#if os(macOS)
+let encoded = try ReportImage.freeze(file("with-metadata.png"))
+precondition(encoded.range(of: Data("fake_private_note".utf8)) == nil)
+try fm.createSymbolicLink(at: file("linked.png"), withDestinationURL: file("one.png"))
+rejected { _ = try ReportImage.freeze(file("linked.png")) }
+rejected { _ = try ReportImage.freeze(file("test")) }
+rejected { _ = try ReportImage.freeze(folder) }
+try encoded.write(to: file("fresh.png"))
+print("Apple ImageIO: converted local PNG, checked metadata and failed inputs")
+#else
+print("Linux: Apple ImageIO, SwiftUI and AppKit not exercised")
+#endif
+
+var draft = ReportDraft()
+rejected { try draft.export(to: file("empty.html"), outside: managed, rtl: false) }
+rejected { try draft.add(a, png: Data()) }
+try draft.add(a, png: one)
+try draft.add(b, png: two)
+rejected { try draft.add(a, png: two) }
+draft.setCaption("first 🧪", for: a)
+draft.setCaption("图二 & <script>alert(\"x\")</script> صاحب", for: b)
+try draft.add(c, png: one)
+draft.setCaption(String(repeating: "👩🏻‍💻", count: 405), for: c)
+precondition(draft.steps.last!.caption.count == 400)
+draft.remove(c)
+draft.move(a, by: -1)
+draft.move(b, by: 1)
+precondition(draft.steps.map(\.id) == [a,b])
+draft.move(a, by: 1)
+precondition(draft.steps.map(\.id) == [b,a])
+draft.title = "عنوان <img src='file:///must-not-load'> & screenshots"
+let dest = file("report.html")
+try draft.export(to: dest, outside: managed, rtl: true)
+let original = try Data(contentsOf: dest)
+draft.title = "changed"
+rejected { try draft.export(to: dest, outside: managed, rtl: false) }
+let after = try Data(contentsOf: dest)
+precondition(after == original)
+
+try fm.createDirectory(at: file("storage/Originals"), withIntermediateDirectories: true)
+try fm.createSymbolicLink(at: file("alias"), withDestinationURL: folder)
+try fm.createSymbolicLink(at: file("other.html"), withDestinationURL: file("one.png"))
+for name in ["storage/blocked.html", "storage/Originals/blocked.html", "alias/x.html",
+             "other.html", "fake.png", ".hidden.html", "missing-directory/report.html"] {
+    rejected { try draft.export(to: file(name), outside: managed, rtl: false) }
+}
+let oneAgain = try Data(contentsOf: file("one.png"))
+precondition(one == oneAgain)
+
+let locked = draft
+let lock = NSLock()
+var winners = 0
+DispatchQueue.concurrentPerform(iterations: 16) { _ in
+    do {
+        try locked.export(to: file("race.html"), outside: managed, rtl: false)
+        lock.lock()
+        winners += 1
+        lock.unlock()
+    } catch {}
+}
+precondition(winners == 1)
+let leftovers = try fm.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".partial") }
+precondition(leftovers.isEmpty)
+var limit = ReportDraft()
+for _ in 1...32 { try limit.add(UUID(), png: one) }
+rejected { try limit.add(UUID(), png: one) }
+rejected { try draft.add(c, png: Data(count: ReportDraft.maxBytes)) }
+print("Selection, limits, numbering, path guards and 1/16 exclusive save passed")

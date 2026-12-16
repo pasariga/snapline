@@ -1,0 +1,140 @@
+name: Snapline native preview
+"on":
+  push:
+    branches: [preview/three-platform-20261216]
+permissions:
+  contents: read
+concurrency:
+  group: snapline-native-1216
+  cancel-in-progress: true
+
+# Only the preview branch. Hosted logs are public. Do not use real screenshots.
+# A skipped job is NOT a pass. No packaging, signing, uploads or private samples.
+jobs:
+  windows:
+    if: >-
+      github.event_name == 'push' &&
+      github.event.deleted == false &&
+      github.sha == github.event.after &&
+      github.repository == 'pasariga/snapline' &&
+      github.event.repository.id == 1430941149 &&
+      github.event.repository.visibility == 'public' &&
+      github.ref == 'refs/heads/preview/three-platform-20261216'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      DOTNET_NOLOGO: 'true'
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.428'
+          skip-lts-prepass: true
+          check-latest: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14.11'
+      - name: Build WPF with the baseline dependency graph
+        shell: pwsh
+        run: |
+          if (Test-Path global.json) { throw 'Review the SDK pin against the new project global.json.' }
+          '{"sdk":{"version":"8.0.428","rollForward":"disable"}}' | Set-Content global.json -Encoding ascii
+          if ((dotnet --version) -ne '8.0.428') { throw 'Unexpected .NET SDK' }
+          $lock = Join-Path $PWD 'ci/staging/windows.lock.json'
+          dotnet restore src/Snapline/Snapline.csproj --source https://api.nuget.org/v3/index.json --locked-mode "-p:NuGetLockFilePath=$lock"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build src/Snapline/Snapline.csproj -c Release --no-restore -o "$env:RUNNER_TEMP/wpf"
+      - name: Run the WPF shelf and session checks on generated captures
+        shell: pwsh
+        env:
+          SNAPLINE_TEST_PROFILE: SnaplinePreviewCi
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP 'session/checks.json'
+          $app = Join-Path $env:RUNNER_TEMP 'wpf/Snapline.exe'
+          $p = Start-Process -FilePath $app -ArgumentList @('--session-selftest', ('"{0}"' -f $report)) -PassThru
+          if (!$p.WaitForExit(90000)) {
+            $p.Kill()
+            throw 'WPF tests timed out.'
+          }
+          $result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+          if ($p.ExitCode -ne 0 -or !$result.Passed -or !$result.Checks.Count) {
+            throw "WPF checks failed: $($result.Error)"
+          }
+          Write-Output "WPF session: $($result.Checks.Count) checks passed."
+      - name: Exercise the selection model and synthetic DOCX export
+        shell: pwsh
+        run: |
+          dotnet run --project tests/Storyboard -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m venv "$env:RUNNER_TEMP/report-venv"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $python = Join-Path $env:RUNNER_TEMP 'report-venv/Scripts/python.exe'
+          & $python -m pip install --disable-pip-version-check --only-binary=:all: --require-hashes -r ci/staging/requirements-windows.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python tests/CaptureReport/verify.py "$env:RUNNER_TEMP/report-checks"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $python -m ci.staging.check_docx "$env:RUNNER_TEMP/report-checks/report.docx"
+
+  macos:
+    if: >-
+      github.event_name == 'push' &&
+      github.event.deleted == false &&
+      github.sha == github.event.after &&
+      github.repository == 'pasariga/snapline' &&
+      github.event.repository.id == 1430941149 &&
+      github.event.repository.visibility == 'public' &&
+      github.ref == 'refs/heads/preview/three-platform-20261216'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Build AppKit and check offline HTML and report resources
+        working-directory: macos
+        shell: bash
+        run: |
+          swift --version
+          for arch in arm64 x86_64; do
+            triple="$arch-apple-macosx14.0"
+            swift build -c release --triple "$triple"
+            dir=$(swift build -c release --triple "$triple" --show-bin-path)
+            lipo "$dir/Snapline" -verify_arch "$arch"
+          done
+          bash scripts/test-report.sh
+
+  linux:
+    if: >-
+      github.event_name == 'push' &&
+      github.event.deleted == false &&
+      github.sha == github.event.after &&
+      github.repository == 'pasariga/snapline' &&
+      github.event.repository.id == 1430941149 &&
+      github.event.repository.visibility == 'public' &&
+      github.ref == 'refs/heads/preview/three-platform-20261216'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12.16'
+      - name: Install pinned binary wheels and test the Qt editor offscreen
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python -m venv "$RUNNER_TEMP/report-venv"
+          py="$RUNNER_TEMP/report-venv/bin/python"
+          "$py" -m pip install --disable-pip-version-check --only-binary=:all: --require-hashes -r linux/requirements-ci.txt
+          "$py" -m ci.staging.check_linux
+          "$py" -m ci.staging.check_docx --linux

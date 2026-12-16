@@ -12,6 +12,11 @@ permissions:
 
 jobs:
   build:
+    # Do not generate Windows release artifacts from the validation branch.
+    if: >-
+      github.ref != 'refs/heads/preview/three-platform-20261216' &&
+      github.head_ref != 'preview/three-platform-20261216' &&
+      github.base_ref != 'preview/three-platform-20261216'
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
