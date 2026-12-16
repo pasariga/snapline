@@ -38,10 +38,8 @@
 "Create picture report…" = "Create picture report…";
 "Picture report" = "Picture report";
 "Report title" = "Report title";
-"Select captures from the line. Only the steps below will be saved." = "Select captures from the line. Only the steps below will be saved.";
 "Add capture" = "Add capture";
 "No steps selected" = "No steps selected";
-"Take a screenshot, then choose its thumbnail above." = "Take a screenshot, then choose its thumbnail above.";
 "Review each frozen image before sharing. Closing discards this draft." = "Review each frozen image before sharing. Closing discards this draft.";
 "Close draft" = "Close draft";
 "Save editable DOCX…" = "Save editable DOCX…";
@@ -57,3 +55,7 @@
 "Cannot add this capture. Use a local still up to 24 MP and 32 MiB." = "Cannot add this capture. Use a local still up to 24 MP and 32 MiB.";
 "Choose a new name in a local folder outside Snapline storage." = "Choose a new name in a local folder outside Snapline storage.";
 "Not saved. Try a new name in a local, unlinked folder outside Snapline." = "Not saved. Try a new name in a local, unlinked folder outside Snapline.";
+"Only the steps below will be saved." = "Only the steps below will be saved.";
+"Add saved images…" = "Add saved images…";
+"Select a capture above or add saved images." = "Select a capture above or add saved images.";
+"No files added. Choose local stills outside Snapline storage, up to 24 MP and 32 MiB each." = "No files added. Choose local stills outside Snapline storage, up to 24 MP and 32 MiB each.";

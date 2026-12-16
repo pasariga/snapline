@@ -67,6 +67,13 @@ def read_picture(path):
             data = src.read(MAX_TOTAL + 1)
             if len(data) != info.st_size:
                 raise ValueError("Image changed while reading")
+    return decode_picture(data)
+
+
+def decode_picture(data):
+    """Use the same size checks, privacy cleanup, and thumbnails on all ingress paths."""
+    if not 0 < len(data) <= MAX_TOTAL:
+        raise ValueError("Image payload outside limits")
     with Image.open(io.BytesIO(data), formats=("PNG", "JPEG")) as original:
         w, h = original.size
         if (original.format not in {"PNG", "JPEG"} or max(w, h) > MAX_SIDE

@@ -5,6 +5,22 @@ import UniformTypeIdentifiers
 import Darwin
 
 enum ReportImage {
+    /// Keep expensive PNG decompression away from the UI thread, even for
+    /// a 32-step import. The main actor receives only small display pixels.
+    static func thumbnail(_ png: Data) throws -> Data {
+        let output = NSMutableData()
+        guard let source = CGImageSourceCreateWithData(png as CFData, nil),
+              let small = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceThumbnailMaxPixelSize: 220
+              ] as CFDictionary),
+              let writer = CGImageDestinationCreateWithData(output as CFMutableData, UTType.png.identifier as CFString, 1, nil)
+        else { throw ReportDraft.Failure.selection }
+        CGImageDestinationAddImage(writer, small, nil)
+        guard CGImageDestinationFinalize(writer) else { throw ReportDraft.Failure.selection }
+        return output as Data
+    }
+
     /// Consume one local, regular image through a single descriptor. Decode
     /// visible pixels only; never copy the source PNG chunks, EXIF or profile.
     static func freeze(_ url: URL) throws -> Data {

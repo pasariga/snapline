@@ -29,6 +29,26 @@ struct ReportDraft: Sendable {
         steps.append(Step(id: id, png: png))
     }
 
+    /// Work on a copy until every selection has been decoded. No import
+    /// bookmarks or paths survive in the result, and a failure adds nothing.
+    func importing(_ urls: [URL], outside managed: URL,
+                   freeze: (URL) throws -> Data) throws -> ReportDraft {
+        guard !urls.isEmpty else { throw Failure.selection }
+        guard urls.count <= 32 - steps.count else { throw Failure.tooLarge }
+        let storage = managed.resolvingSymlinksInPath().path.lowercased()
+        var result = self
+        var seen = Set<URL>()
+        for url in urls {
+            guard url.isFileURL, !url.path.utf8.contains(0),
+                  seen.insert(url.standardizedFileURL).inserted else { throw Failure.selection }
+            let canonical = url.resolvingSymlinksInPath().path
+            guard url.path == canonical, canonical.lowercased() != storage,
+                  !canonical.lowercased().hasPrefix(storage + "/") else { throw Failure.selection }
+            try result.add(UUID(), png: freeze(url))
+        }
+        return result
+    }
+
     mutating func remove(_ id: UUID) { steps.removeAll { $0.id == id } }
 
     mutating func move(_ id: UUID, by offset: Int) {

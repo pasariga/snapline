@@ -13,7 +13,6 @@ namespace Snapline.UI;
 /// <summary>Review only the frozen pictures in output order, not a print-layout simulation.</summary>
 internal sealed class StoryboardWindow : Window
 {
-    private static string T(string en, string ar) => Strings.IsRtl ? ar : en;
     private readonly ReportStoryboard _draft;
     private readonly TextBlock _position = new() { FontSize = 17, FontWeight = FontWeights.SemiBold,
         VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 14, 0) };
@@ -41,7 +40,7 @@ internal sealed class StoryboardWindow : Window
     internal StoryboardWindow(ReportStoryboard draft)
     {
         _draft = draft;
-        Title = T("Review picture sequence", "مراجعة تسلسل الصور");
+        Title = Strings.StoryboardTitle;
         FontSize = 14;
         FlowDirection = Strings.Flow;
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
@@ -57,30 +56,29 @@ internal sealed class StoryboardWindow : Window
         DockPanel.SetDock(top, Dock.Top);
         root.Children.Add(top);
         top.Children.Add(_position);
-        top.Children.Add(_previous = ActionButton(T("Previous", "السابق"), "Ctrl+PgUp", () => Step(-1)));
-        top.Children.Add(_next = ActionButton(T("Next", "التالي"), "Ctrl+PgDn", () => Step(1)));
-        top.Children.Add(_earlier = ActionButton(T("Move earlier", "تقديم"), "Ctrl+↑", () => Step(-1, true)));
-        top.Children.Add(_later = ActionButton(T("Move later", "تأخير"), "Ctrl+↓", () => Step(1, true)));
-        top.Children.Add(_detail = ActionButton(T("Actual size", "الحجم الفعلي"), null, ToggleSize));
+        top.Children.Add(_previous = ActionButton(Strings.Previous, "Ctrl+PgUp", () => Step(-1)));
+        top.Children.Add(_next = ActionButton(Strings.Next, "Ctrl+PgDn", () => Step(1)));
+        top.Children.Add(_earlier = ActionButton(Strings.MoveEarlier, "Ctrl+↑", () => Step(-1, true)));
+        top.Children.Add(_later = ActionButton(Strings.MoveLater, "Ctrl+↓", () => Step(1, true)));
+        top.Children.Add(_detail = ActionButton(Strings.ActualSize, null, ToggleSize));
 
         var bottom = new StackPanel();
         DockPanel.SetDock(bottom, Dock.Bottom);
         root.Children.Add(bottom);
-        var label = new Label { Content = T("Step caption (optional)", "تعليق على الخطوة (اختياري)"),
+        var label = new Label { Content = Strings.StepCaption,
             Target = _caption, Margin = new Thickness(0, 6, 0, 0) };
         bottom.Children.Add(label);
         bottom.Children.Add(_caption);
         var actions = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
         bottom.Children.Add(actions);
-        var apply = ActionButton(T("Apply to draft", "تطبيق على المسودة"), "Ctrl+Enter", Apply);
-        var cancel = ActionButton(T("Discard edits", "إلغاء التعديلات"), "Esc", () => DialogResult = false);
+        var apply = ActionButton(Strings.ApplyDraft, "Ctrl+Enter", Apply);
+        var cancel = ActionButton(Strings.DiscardEdits, "Esc", () => DialogResult = false);
         DockPanel.SetDock(apply, Dock.Right);
         DockPanel.SetDock(cancel, Dock.Right);
         actions.Children.Add(apply);
         actions.Children.Add(cancel);
         actions.Children.Add(new TextBlock { Margin = new Thickness(4), TextWrapping = TextWrapping.Wrap,
-            VerticalAlignment = VerticalAlignment.Center, Text = T("Ctrl+PgUp/PgDn to review · Ctrl+↑/↓ to reorder",
-                "للمراجعة Ctrl+PgUp/PgDn · لإعادة الترتيب Ctrl+↑/↓") });
+            VerticalAlignment = VerticalAlignment.Center, Text = Strings.ReviewShortcuts });
 
         _view.Content = _picture;
         var stage = new Grid();
@@ -120,7 +118,7 @@ internal sealed class StoryboardWindow : Window
     private void ToggleSize()
     {
         _fullSize = !_fullSize;
-        _detail.Content = _fullSize ? T("Fit", "ملاءمة") : T("Actual size", "الحجم الفعلي");
+        _detail.Content = _fullSize ? Strings.Fit : Strings.ActualSize;
         RequestPreview();
     }
 
@@ -139,10 +137,10 @@ internal sealed class StoryboardWindow : Window
 
     private void RefreshStep(bool samePicture = false)
     {
-        _position.Text = $"{T("Step", "الخطوة")} {_draft.Index + 1} / {_draft.Count}";
+        _position.Text = $"{Strings.Step} {_draft.Index + 1} / {_draft.Count}";
         _previous.IsEnabled = _earlier.IsEnabled = _draft.Index > 0;
         _next.IsEnabled = _later.IsEnabled = _draft.Index + 1 < _draft.Count;
-        AutomationProperties.SetName(_caption, $"{_position.Text} · {T("Caption", "التعليق")}");
+        AutomationProperties.SetName(_caption, $"{_position.Text} · {Strings.Caption}");
         AutomationProperties.SetName(_picture, _position.Text);
         if (!samePicture)
         {
@@ -162,7 +160,7 @@ internal sealed class StoryboardWindow : Window
     {
         _pending = true;
         _picture.Source = null;
-        _notice.Text = T("Loading preview…", "جارٍ تحميل المعاينة…");
+        _notice.Text = Strings.LoadingPreview;
         if (_decoding) return;
         _decoding = true;
         try
@@ -184,8 +182,7 @@ internal sealed class StoryboardWindow : Window
                 catch (Exception)
                 {
                     if (!_pending && !_closed)
-                        _notice.Text = T("Preview unavailable. Try Fit or return to the draft.",
-                            "المعاينة غير متاحة. جرب الملاءمة أو عُد إلى المسودة.");
+                        _notice.Text = Strings.PreviewUnavailable;
                 }
             }
         }

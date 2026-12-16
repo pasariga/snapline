@@ -55,6 +55,9 @@ for name, color, width, height in colors:
     (root / f"private-synthetic-source-{name}.png").write_bytes(fixtures[-1])
 subprocess.run([exe, directory], check=True)
 if sys.platform == "darwin":
+    thumb = (root / "thumbnail.png").read_bytes()
+    w, h = struct.unpack(">II", thumb[16:24])
+    assert 0 < w < h <= 220
     fresh = (root / "fresh.png").read_bytes()
     assert fresh.startswith(red[:8]) and b"fake_private_note" not in fresh
 for name, direction in (("report.html", "rtl"), ("race.html", "ltr")):
@@ -135,3 +138,6 @@ verify_docx("race.docx", "changed",
 verify_docx("max.docx", "", [f"{i:03d}" for i in range(1, 33)], [red] * 32)
 assert (root / "report.docx").read_bytes() == (root / "same.DOCX").read_bytes()
 print("DOCX: valid ZIP/CRC, matching captions, RTL, image contents, sizing and deterministic output")
+verify_docx("mixed.docx", "changed",
+            ['001   图二 & <script>alert("x")</script> صاحب', "002   first 🧪", "003", "004"],
+            [blue, red, blue, red])

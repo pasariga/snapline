@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using System.Windows;
@@ -30,7 +31,10 @@ internal static class BehaviorTests
     {
         try
         {
-            if(_mode=="selftest") await SelfTest();else if(_mode=="clear-dialog") await ClearDialogTest();else await PanelBench();
+            if (_mode == "report") { CheckLocaleChoices(); CheckReportPixels(); }
+            else if (_mode == "selftest") await SelfTest();
+            else if (_mode == "clear-dialog") await ClearDialogTest();
+            else await PanelBench();
             File.WriteAllText(_output,JsonSerializer.Serialize(new {At=DateTimeOffset.Now,Mode=_mode,Passed=true,Checks},new JsonSerializerOptions {WriteIndented=true}));
             app.Shutdown(0);
         }
@@ -57,8 +61,91 @@ internal static class BehaviorTests
         var bitmap=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);bitmap.Render(visual);
         Thumbnails.SavePng(bitmap,path);return path;
     }
+    private static void CheckLocaleChoices()
+    {
+        var settings = Settings.Current;
+        var previousLanguage = settings.Language;
+        var previousCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            var en = ("Clear all", "Auto-hide delay (seconds)", "Take all captures off the line? Original image files will not be deleted.");
+            var ar = ("إزالة الكل", "مهلة الإخفاء التلقائي (بالثواني)", "هل تريد إزالة كل اللقطات من الحبل؟ لن تُحذف ملفات الصور الأصلية.");
+            var zh = ("清空全部", "离开后自动隐藏（秒）", "移除当前晾衣绳上的全部截图？原始图片不会被删除。");
+            static (string, string, string) Captions() => (Strings.ClearAll, Strings.AutoHideDelay, Strings.ClearConfirm);
+            void Select(string value) { settings.Language = value; Strings.Refresh(); }
+
+            foreach (var system in new[] { "en-US", "ar-SA", "zh-CN" })
+            {
+                CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(system);
+                Select("auto");
+                Check($"Auto captions preserved under {system}", Captions() == (system == "zh-CN" ? zh : system == "ar-SA" ? ar : en));
+                Select("en");
+                Check($"Explicit English captions under {system}", Captions() == en && !Strings.IsRtl);
+                Select("zh-CN");
+                Check($"Explicit Chinese captions under {system}", Captions() == zh && !Strings.IsRtl
+                    && ReportWindow.Command == "创建截图报告…" && Strings.StoryboardTitle == "审阅截图顺序");
+                Select("ar");
+                Check($"Explicit Arabic captions under {system}", Captions() == ar && Strings.IsRtl);
+            }
+
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("zh-CN");
+            Select("auto");
+            int changes = 0;
+            void OnChange() => changes++;
+            Strings.LanguageChanged += OnChange;
+            try
+            {
+                Select("en");
+                Check("Chinese Auto to English refreshes captions",
+                    changes == 1 && Strings.Language == "en" && Captions() == en);
+                Select("en");
+                Check("reselecting English does not refresh captions", changes == 1);
+                Select("auto");
+                Check("return to Chinese Auto refreshes captions",
+                    changes == 2 && Strings.Language == "zh-CN" && Captions() == zh);
+            }
+            finally { Strings.LanguageChanged -= OnChange; }
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
+            settings.Language = previousLanguage;
+            Strings.Refresh();
+        }
+    }
+
+    // Use the same normalizer and PNG decoder as the production review path, never the clipboard.
+    private static void CheckReportPixels()
+    {
+        static BitmapSource Fixture(PixelFormat format, byte[] bytes, BitmapPalette? palette = null)
+            => BitmapSource.Create(3, 1, 96, 96, format, palette, bytes, bytes.Length);
+        static byte[] Pixels(BitmapSource image)
+        {
+            var result = new byte[12];
+            new FormatConvertedBitmap(image, PixelFormats.Bgra32, null, 0).CopyPixels(result, 12, 0);
+            return result;
+        }
+
+        var direct = Fixture(PixelFormats.Bgra32, [10, 20, 30, 0, 0, 0, 0, 128, 16, 32, 64, 255]);
+        var premultiplied = Fixture(PixelFormats.Pbgra32, [0, 0, 0, 0, 0, 0, 0, 128, 16, 32, 64, 255]);
+        var palette = new BitmapPalette(new List<Color> {
+            Color.FromArgb(0, 30, 20, 10), Color.FromArgb(128, 0, 0, 0), Color.FromRgb(64, 32, 16) });
+        var indexed = Fixture(PixelFormats.Indexed8, [0, 1, 2], palette);
+        byte[] expected = [255, 255, 255, 255, 127, 127, 127, 255, 16, 32, 64, 255];
+        foreach (var image in new[] { direct, premultiplied, indexed })
+        {
+            var (bytes, preview) = ReportWindow.FreezePixels(image, CaptureReport.MaxBytes);
+            using var stream = new MemoryStream(bytes);
+            var png = new PngBitmapDecoder(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            Check($"{image.Format} export is opaque and free of hidden RGB",
+                Pixels(png.Frames.Single()).SequenceEqual(expected));
+            Check($"{image.Format} preview matches export", Pixels(preview).SequenceEqual(expected));
+        }
+    }
+
     private static async Task SelfTest()
     {
+        CheckLocaleChoices();
         var gate=new AutoHideGate();
         Check("inside never hides",!gate.ShouldHide(0,true,false,2.5)&&!gate.ShouldHide(100,true,false,2.5));
         Check("leave starts deadline",!gate.ShouldHide(101,false,false,2.5));

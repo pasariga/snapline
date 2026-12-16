@@ -26,10 +26,12 @@ This development branch adds an offline workflow: select and order screenshots, 
 | Platform | Preview workflow | Not covered by automated checks |
 |---|---|---|
 | Windows | Review a selected sequence and export editable DOCX | Mixed monitor DPI, full desktop drag-out, Office/WPS rendering |
-| macOS | Review selected captures in the native menu-bar app and export a report | Window interactions on physical Macs, signing and notarization |
-| Linux | Arrange local pictures and export editable DOCX from Qt | The full capture experience varies between desktop environments; inspect the Linux guide |
+| macOS | Select captures or import local pictures and export editable DOCX or self-contained HTML | Window interactions on physical Macs, signing and notarization |
+| Linux | Optionally collect clipboard pictures on a Qt shelf and export editable DOCX | The full capture experience varies between desktop environments; inspect the Linux guide |
 
 [Windows report guide](docs/PICTURE-REPORT.md) · [Mac report guide](docs/PICTURE-REPORT-MAC.md) · [Linux preview guide](linux/README.md) · [Native CI](https://github.com/pasariga/snapline/actions/workflows/native-preview.yml?query=branch%3Apreview%2Fthree-platform-20261216)
+
+![Linux Qt preview, running with generated images](docs/linux-shelf-preview.png)
 
 There is no automatic redaction. Review report content and save to a local, unsynced directory before sharing it. Do not install development packages over a stable copy.
 

@@ -1,6 +1,6 @@
-# Snapline • Linux picture reports (source preview)
+# Snapline • Linux screenshot shelf and DOCX reports (preview)
 
-Arrange selected screenshots into an editable Word document without sending them to a service. This is an import-first companion for Linux, **not** a full port of the Windows shelf or a released build.
+Keep recent screenshots in a small desktop strip, drag an image into another app, or assemble selected steps into an editable Word document. No account, upload or background daemon. This preview does not capture the screen itself; use your normal screenshot tool.
 
 ### Start
 
@@ -15,17 +15,27 @@ python3.12 -m venv .venv
 
 Alternatively use your distribution’s Python with PySide6 (Qt Core, Gui, Widgets) and Pillow ≥ 11, or PySide2 5.15 as a compatibility option. The Qt platform plugin and system libraries for your desktop are required. On Debian 13 with `python3-pyside2.qtwidgets` and `python3-pil` installed, use `/usr/bin/python3 snapline.py`. The program does not require internet access after installation.
 
-1. **Add pictures** (Ctrl+O), drop local PNG/JPEG files, or pass file paths after the script. Review the list: every listed image is included.
+### Collect and share
+
+1. Launch without arguments for the **Screen shelf**. Drop one local PNG/JPEG at a time, or use your desktop screenshot tool's **Copy image** then **Paste image** (Ctrl+V). The strip requests always-on-top; title-bar controls and the task switcher work without a tray. A tray menu appears where supported.
+2. Optional: **Watch images** prompts before collecting new clipboard images **from any app**, not just screenshots. This is off on startup. **Fold** hides thumbnails, not monitoring. **Auto-fold** folds the strip after the pointer leaves for 2.5 seconds. **Stop**, hiding/minimizing the window or opening **Report** ends monitoring; enable it again explicitly. No clipboard polling, text history, URL retrieval or global hotkey.
+3. Select a card. Drag it to an app accepting image pixels (not a file-only destination), or press **Add to report**. Dragging sends the full normalized image, not just the thumbnail. **Remove** deletes only the shelf card. **Clear shelf** also stops watching; it does **not** clear the OS clipboard, any system history, or the report.
+4. The shelf is session-only: latest first, at most 8 distinct images and 32 MiB of normalized PNG data (not a process memory limit). New items evict older ones when needed. Bursts can coalesce. Stop watching before working with confidential images. No screenshot is automatically added to a document.
+
+### Create a report
+
+1. Select **Report**. Alternatively, pass local file paths at startup to go directly to this editor. **Add pictures** (Ctrl+O) or drop local PNG/JPEG files. Review the list: every listed image is included.
 2. Use **Up/Down** (Alt+↑/↓), edit the title and captions, and remove anything not intended for the reader. Removing only changes the draft.
 3. **Save DOCX** (Ctrl+S) with a new local filename. Images, captions and title are editable. The draft is memory-only; canceled saves preserve the draft, not a persistent project. Closing discards the draft.
 
 ### Boundaries
 
 - English and simplified Chinese follow Qt's system locale. DOCX uses numbered captions, A4, limited 96 dpi display size and embedded PNGs as in Windows. The source image is never altered. Visible text, faces and other details are **not redacted**. Review originals before importing; thumbnails are scaled.
-- Import freezes visible pixels, applies JPEG orientation and flattens transparency onto white. Original filenames, embedded metadata and fully transparent RGB are not copied into the document. No telemetry, background capture, clipboard listener or hotkey registration. System dialogs, the desktop or a sync client can keep their own history. Use a trusted, unsynced local folder.
+- Import freezes visible pixels, applies JPEG orientation and flattens transparency onto white. Original filenames, embedded metadata and fully transparent RGB are not copied into the document. No telemetry, screenshot service, automatic saving or hotkey registration. System dialogs, the desktop or a sync client can keep their own history. Use a trusted, unsynced local folder.
 - Up to 32 distinct normalized pictures; a maximum of 24 MP and 32,768 px per side, 96 MiB per input and 96 MiB of normalized PNGs in total. A duplicate or unsupported picture rejects that import batch without dropping existing steps. The tool does not monitor later edits to originals. Remove and re-add to update.
 - Export uses a same-directory temporary file (0600) and an exclusive hard link: existing documents are never overwritten. Symlink paths, unsupported filesystems (e.g. some USB drives or sandbox portals) and pre-created placeholders can fail. Choose a new file in a private local folder instead. Do not use shared writable output directories.
-- Real X11/Wayland window management, portal dialogs, desktop file-manager drags, high DPI and Microsoft Word/WPS require separate testing. No screen-capture permission is requested. Qt offscreen does **not** verify a compositor, global shortcut or capture portal.
+- X11: changes to the standard clipboard are handled via Qt events, not the mouse selection. Wayland: desktop policy may block background clipboard reads, always-on-top or raising the window. Focus Snapline and use **Paste image**, drop a file or use **Report → Add pictures**. No portal workaround or elevated access. Some browsers copy a URL alongside an image; mixed URL clipboard entries are skipped. Clipboard formats and data sizes depend on the producer; Qt may transfer data before Snapline can enforce its decode limits.
+- Real desktop window management, portal dialogs, tray integration, cross-app drag targets, high DPI and Microsoft Word/WPS require separate testing. No screen-capture permission is requested. Qt offscreen does **not** verify a compositor.
 
 ### Verify
 
@@ -45,4 +55,8 @@ This code follows the repository's [MIT license](../LICENSE) and the existing Sn
 
 ## 简体中文
 
-这是 Linux 版的截图报告预览工具，不是完整截图架。运行后，按 Ctrl+O 选择图片，按 Alt+↑/↓ 调整顺序，填写图注，按 Ctrl+S 保存到新建的本地 DOCX 文件。左侧全部图片都会写入文档。不会修改原图，不会自动打码。草稿仅保存在内存中。若导出失败，请选择支持硬链接且未同步的本地私有目录，并使用新文件名。实际桌面和办公套件兼容性仍待验证。
+无参数启动进入截图架。使用系统截图工具复制图片，按 Ctrl+V 粘贴，或逐张拖入本地 PNG/JPEG。可以拖出完整图片到支持接收图片的应用，也可以点“加入报告”再打开“报告”。仅报告列表的图片会导出。按 Ctrl+O 批量添加图片，按 Alt+↑/↓ 调整顺序，填写图注，按 Ctrl+S 保存至新的 DOCX。不会修改原图，也不会自动打码。
+
+“监听图片”默认关闭，确认后才收集所有应用新复制的图片，可能包括隐私内容。收起或自动收起后仍监听，停止、最小化或打开报告即关闭监听。清空截图架会停止监听，但不影响报告和系统剪贴板。截图架仅在内存保留最近 8 张去重图片，规范化 PNG 合计不超过 32 MiB，超过时淘汰旧图。关闭程序会丢失草稿。若导出失败，请选择支持硬链接且未同步的本地私有目录，并使用新文件名。
+
+程序不主动截屏，不注册全局快捷键。Wayland 可能限制后台剪贴板访问和置顶，建议切回窗口粘贴，或通过报告编辑器选择图片。没有托盘时使用任务切换器。真实桌面和办公套件兼容性仍待验证。

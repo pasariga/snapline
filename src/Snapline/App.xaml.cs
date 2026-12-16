@@ -49,7 +49,7 @@ public partial class App : Application
         {
             // Without a tray icon there would be nothing to quit: say what happened and leave.
             Log.Error($"Could not start: {ex}");
-            MessageBox.Show($"{Strings.AppName} could not start.\n\n{ex.Message}\n\n{Log.Location}", Strings.AppName, MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show($"{Strings.StartupFailure}\n\n{ex.Message}\n\n{Log.Location}", Strings.AppName, MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown(1);
             return;
         }

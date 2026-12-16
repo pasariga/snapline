@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 
 # Only the preview branch. Hosted logs are public. Do not use real screenshots.
-# A skipped job is NOT a pass. No packaging, signing, uploads or private samples.
+# A skipped job is NOT a pass. No release, signing, uploads or private samples.
 jobs:
   windows:
     if: >-
@@ -38,7 +38,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.14.11'
-      - name: Build WPF with the baseline dependency graph
+      - name: Build WPF with the locked .NET 10 dependency graph
         shell: pwsh
         run: |
           if (Test-Path global.json) { throw 'Review the SDK pin against the new project global.json.' }
@@ -53,21 +53,25 @@ jobs:
         env:
           SNAPLINE_TEST_PROFILE: SnaplinePreviewCi
         run: |
-          $report = Join-Path $env:RUNNER_TEMP 'session/checks.json'
           $app = Join-Path $env:RUNNER_TEMP 'wpf/Snapline.exe'
-          $p = Start-Process -FilePath $app -ArgumentList @('--session-selftest', ('"{0}"' -f $report)) -PassThru
-          if (!$p.WaitForExit(90000)) {
-            $p.Kill()
-            throw 'WPF tests timed out.'
+          foreach ($case in @('session', 'report')) {
+            $report = Join-Path $env:RUNNER_TEMP "$case/checks.json"
+            $p = Start-Process -FilePath $app -ArgumentList @("--$case-selftest", ('"{0}"' -f $report)) -PassThru
+            if (!$p.WaitForExit(90000)) {
+              $p.Kill()
+              throw "WPF $case tests timed out."
+            }
+            $result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+            if ($p.ExitCode -ne 0 -or !$result.Passed -or !$result.Checks.Count) {
+              throw "WPF $case checks failed: $($result.Error)"
+            }
+            Write-Output "WPF $case tests: $($result.Checks.Count) checks passed."
           }
-          $result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
-          if ($p.ExitCode -ne 0 -or !$result.Passed -or !$result.Checks.Count) {
-            throw "WPF checks failed: $($result.Error)"
-          }
-          Write-Output "WPF session: $($result.Checks.Count) checks passed."
       - name: Exercise the selection model and synthetic DOCX export
         shell: pwsh
         run: |
+          dotnet run --project tests/WindowsPresentation -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet run --project tests/Storyboard -c Release
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m venv "$env:RUNNER_TEMP/report-venv"
@@ -95,7 +99,7 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
-      - name: Build AppKit and check offline HTML and report resources
+      - name: Build AppKit and verify DOCX, HTML and report resources
         working-directory: macos
         shell: bash
         run: |
@@ -145,3 +149,16 @@ jobs:
           "$py" -m pip install --disable-pip-version-check --only-binary=:all: --require-hashes -r linux/requirements-ci.txt
           "$py" -m ci.staging.check_linux
           "$py" -m ci.staging.check_docx --linux
+
+      - name: Exercise an ephemeral source-only deb in an isolated Debian 13 container
+        shell: bash
+        run: |
+          context=$(mktemp -d)
+          export SOURCE_DATE_EPOCH
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          sh linux/packaging/build-deb.sh '1.7.0~preview1' "$context"
+          mv "$context/snapline-preview_1.7.0~preview1_all.deb" "$context/candidate.deb"
+          sha256sum "$context/candidate.deb"
+          cp ci/staging/check-install.sh "$context/"
+          docker build -t snapline-deb-test -f ci/staging/Dockerfile.debian-test "$context"
+          docker run --rm --network none --env SNAPLINE_DISPOSABLE_CI=yes snapline-deb-test

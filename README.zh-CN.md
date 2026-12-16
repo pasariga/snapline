@@ -26,10 +26,12 @@
 | 平台 | 预览流程 | 自动检查未覆盖 |
 |---|---|---|
 | Windows | 审阅所选截图，导出可编辑 DOCX | 混合缩放多屏、桌面拖出、Word/WPS 实际显示 |
-| macOS | 在原生菜单栏应用中选择截图并生成报告 | 真机窗口操作、正式签名和公证 |
-| Linux | 在 Qt 窗口中整理图片并导出可编辑 DOCX | 截图和剪贴板行为因桌面环境而异，详见 Linux 指南 |
+| macOS | 从截图架选图或导入旧图，导出可编辑 DOCX 或离线 HTML | 真机窗口操作、正式签名和公证 |
+| Linux | 在 Qt 截图架收集剪贴板图片（需手动开启），导出可编辑 DOCX | 截图和剪贴板行为因桌面环境而异，详见 Linux 指南 |
 
 [Windows 图文报告](docs/PICTURE-REPORT.md) · [macOS 图文报告](docs/PICTURE-REPORT-MAC.md) · [Linux 预览指南](linux/README.md) · [原生构建与测试](https://github.com/pasariga/snapline/actions/workflows/native-preview.yml?query=branch%3Apreview%2Fthree-platform-20261216)
+
+![Linux Qt 预览版运行截图，使用合成图片](docs/linux-shelf-preview.png)
 
 不会自动打码。分享前请检查截图，并将报告保存到未同步的本地目录。不要用开发包覆盖稳定版。
 

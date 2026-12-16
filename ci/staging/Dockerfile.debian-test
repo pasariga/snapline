@@ -1,0 +1,14 @@
+# Official Debian 13 (trixie-slim), linux/amd64 only. Review updates against
+# docker-library/repo-info: repos/debian/remote/trixie-slim.md.
+FROM debian:trixie-slim@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
+
+# Only the generated package and this test are in the build context. There
+# are no mounted source directories, credentials, services or real displays.
+COPY candidate.deb /tmp/
+RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+    xvfb xauth x11-utils fonts-dejavu-core desktop-file-utils util-linux \
+    /tmp/candidate.deb && \
+    desktop-file-validate /usr/share/applications/snapline-preview.desktop && \
+    dpkg-query -W snapline-preview python3-pil
+COPY check-install.sh /tmp/
+CMD ["sh", "/tmp/check-install.sh"]

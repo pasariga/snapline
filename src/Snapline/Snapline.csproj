@@ -41,7 +41,27 @@
     <Resource Include="Assets\Fonts\Manrope-ExtraBold.ttf" />
     <EmbeddedResource Include="..\..\LICENSE" LogicalName="Snapline.LICENSE.txt" />
     <EmbeddedResource Include="Assets\Fonts\OFL.txt" LogicalName="Snapline.Manrope-OFL.txt" />
+    <EmbeddedResource Include="Assets\Windows-Notices.txt" LogicalName="Snapline.Windows-Notices.txt" />
   </ItemGroup>
+
+  <!-- Keep notices inside the portable EXE as well as an installed copy.
+       Use the packs actually selected for the current SDK, not a checked-in
+       copy tied to an obsolete runtime. Fail closed if their layout changes. -->
+  <Target Name="IncludeWindowsRuntimeNotices" BeforeTargets="AssignTargetPaths"
+          DependsOnTargets="ResolveFrameworkReferences"
+          Condition="'$(SelfContained)' == 'true' and '$(RuntimeIdentifier)' == 'win-x64'">
+    <PropertyGroup>
+      <_CoreNotices>@(ResolvedRuntimePack->WithMetadataValue('FrameworkName', 'Microsoft.NETCore.App')->'%(PackageDirectory)')</_CoreNotices>
+      <_DesktopNotices>@(ResolvedRuntimePack->WithMetadataValue('FrameworkName', 'Microsoft.WindowsDesktop.App')->'%(PackageDirectory)')</_DesktopNotices>
+    </PropertyGroup>
+    <Error Condition="'$(_CoreNotices)' == '' or '$(_DesktopNotices)' == ''"
+           Text="Cannot locate runtime notices in the resolved Windows packs." />
+    <ItemGroup>
+      <EmbeddedResource Include="$(_CoreNotices)/LICENSE.TXT" LogicalName="Snapline.Runtime-LICENSE.txt" />
+      <EmbeddedResource Include="$(_CoreNotices)/THIRD-PARTY-NOTICES.TXT" LogicalName="Snapline.Runtime-THIRD-PARTY-NOTICES.txt" />
+      <EmbeddedResource Include="$(_DesktopNotices)/LICENSE" LogicalName="Snapline.WindowsDesktop-LICENSE.txt" />
+    </ItemGroup>
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="Vortice.DirectComposition" Version="3.8.3" />

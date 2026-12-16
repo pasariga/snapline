@@ -1,21 +1,11 @@
 #!/usr/bin/env python3
-"""Snapline Linux preview: make a report from explicitly selected screenshots."""
+"""Snapline Linux preview: collect screenshots and make editable reports."""
 import sys
 from dataclasses import replace
 from pathlib import Path
 
-try:
-    from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
-except ModuleNotFoundError as exc:
-    if exc.name != "PySide6":
-        raise
-    from PySide2 import QtCore as C, QtGui as G, QtWidgets as W
-
-from report import MAX_IMAGES, append_images, save_new
-
-
-def t(en, zh):
-    return zh if C.QLocale.system().name().startswith("zh") else en
+from report import MAX_IMAGES, MAX_TOTAL, append_images, save_new
+from shelf import C, G, W, Shelf, eligible, payload, NIGHT, t
 
 
 class Operation(C.QThread):
@@ -45,7 +35,7 @@ class Operation(C.QThread):
 
 STYLE = """
 QWidget#canvas { background: #f3f6fa; }
-QLabel, QLineEdit, QPushButton, QListWidget { color: #20364c; font-size: 14px; }
+QLabel, QLineEdit, QPushButton, QCheckBox, QListWidget { color: #20364c; font-size: 14px; }
 QLabel#brand { font-size: 24px; font-weight: 700; }
 QLabel#count { font-weight: 600; color: #315477; }
 QLabel#helper { color: #50677c; font-size: 13px; }
@@ -117,7 +107,11 @@ class Editor(W.QWidget):
         self.resize(930, 580)
         self.setAcceptDrops(True)
 
-        layout = W.QVBoxLayout(self)
+        self.container = W.QVBoxLayout(self)
+        self.container.setContentsMargins(0, 0, 0, 0)
+        self.panel = W.QWidget()
+        self.container.addWidget(self.panel)
+        layout = W.QVBoxLayout(self.panel)
         layout.setContentsMargins(24, 20, 24, 18)
         layout.setSpacing(14)
         head = W.QHBoxLayout()
@@ -125,6 +119,9 @@ class Editor(W.QWidget):
         brand.setObjectName("brand")
         head.addWidget(brand)
         head.addStretch()
+        self.shelf_button = W.QPushButton(t("Screen shelf", "截图架"))
+        self.shelf_button.clicked.connect(lambda: self.mode(True))
+        head.addWidget(self.shelf_button)
         self.add = W.QPushButton(t("Add pictures", "添加图片"))
         self.add.setShortcut("Ctrl+O")
         self.add.clicked.connect(self.choose)
@@ -191,6 +188,91 @@ class Editor(W.QWidget):
         layout.addWidget(self.message)
         self.note()
         self.select(-1)
+
+        self.shelf = Shelf(self)
+        self.container.addWidget(self.shelf)
+        self.shelf.hide()
+        self.report_geometry = self.saveGeometry()
+        self.tray = None
+        if W.QSystemTrayIcon.isSystemTrayAvailable():
+            icon = self.style().standardIcon(W.QStyle.SP_FileDialogDetailedView)
+            self.tray = W.QSystemTrayIcon(icon, self)
+            self.tray.setToolTip("Snapline")
+            menu = W.QMenu(self)
+            menu.addAction(t("Screen shelf", "截图架")).triggered.connect(lambda: self.mode(True))
+            menu.addAction(t("Edit report", "编辑报告")).triggered.connect(lambda: self.mode(False))
+            menu.addAction(t("Quit", "退出")).triggered.connect(self.close)
+            self.tray.setContextMenu(menu)
+            self.tray.activated.connect(self.tray_click)
+            self.tray.show()
+
+    def tray_click(self, reason):
+        if reason == W.QSystemTrayIcon.Trigger:
+            self.mode(self.panel.isHidden())
+
+    def restyle(self):
+        on_shelf = self.panel.isHidden()
+        night = on_shelf and self.shelf.dark.isChecked()
+        self.setObjectName("rack" if night else "canvas")
+        self.setStyleSheet(STYLE + (NIGHT if night else ""))
+
+    def mode(self, shelf):
+        if self.job or self.shelf.dragging or W.QApplication.activeModalWidget():
+            return
+        if shelf != self.panel.isHidden():
+            if shelf:
+                self.report_geometry = self.saveGeometry()
+            else:
+                self.shelf.stop()
+            self.setWindowFlag(C.Qt.WindowStaysOnTopHint, shelf)
+            self.panel.setVisible(not shelf)
+            self.shelf.setVisible(shelf)
+            self.restyle()
+            if shelf:
+                self.setWindowTitle(t("Snapline • Screen shelf", "Snapline · 截图架"))
+                self.shelf.update_counts()
+                self.shelf.body.show()
+                self.shelf.fold.setText(t("Fold", "收起"))
+                self.showNormal()
+                self.fit_shelf()
+            else:
+                self.setWindowTitle(t("Snapline • Picture report", "Snapline · 截图报告"))
+                self.setMaximumHeight(16777215)
+                self.container.activate()
+                self.restoreGeometry(self.report_geometry)
+        self.show()
+        if self.isMinimized():
+            self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def fit_shelf(self):
+        self.setMaximumHeight(16777215)
+        self.container.activate()
+        height = self.shelf.sizeHint().height()
+        self.setFixedHeight(height)
+        self.resize(max(690, self.shelf.minimumSizeHint().width()), height)
+
+    def leaveEvent(self, event):
+        self.shelf.leave()
+        super().leaveEvent(event)
+
+    def enterEvent(self, event):
+        self.shelf.collapse_timer.stop()
+        super().enterEvent(event)
+
+    def hideEvent(self, event):
+        self.shelf.stop()
+        super().hideEvent(event)
+
+    def add_snapshot(self, picture):
+        if (self.job or len(self.items) >= MAX_IMAGES
+                or any(item.digest == picture.digest for item in self.items)
+                or sum(len(item.png) for item in self.items) + len(picture.png) > MAX_TOTAL):
+            return False
+        self.items.append(picture)
+        self.refresh(len(self.items) - 1)
+        return True
 
     def note(self, text=None, level="helper"):
         self.message.setObjectName(level)
@@ -267,6 +349,13 @@ class Editor(W.QWidget):
 
     def dragEnterEvent(self, event):
         event.ignore()
+        if not event.possibleActions() & C.Qt.CopyAction:
+            return
+        if self.panel.isHidden():
+            if not self.shelf.busy and eligible(event.mimeData(), allow_file=True):
+                event.setDropAction(C.Qt.CopyAction)
+                event.accept()
+            return
         urls = event.mimeData().urls()
         if (self.job is None and urls
                 and all(u.isLocalFile() and not u.host() for u in urls)):
@@ -276,6 +365,13 @@ class Editor(W.QWidget):
     def dropEvent(self, event):
         self.dragEnterEvent(event)
         if event.isAccepted():
+            if self.panel.isHidden():
+                source = payload(event.mimeData(), allow_file=True)
+                if source is None:
+                    event.ignore()
+                    return
+                self.shelf.load(source)
+                return
             self.import_files([url.toLocalFile() for url in event.mimeData().urls()])
 
     def export(self):
@@ -313,14 +409,19 @@ class Editor(W.QWidget):
         job.deleteLater()
 
     def closeEvent(self, event):
-        if self.job is not None:
+        if self.job is not None or self.shelf.busy:
             event.ignore()
         elif self.dirty and self.items:
+            self.shelf.stop()  # no new capture jobs during the nested confirmation loop
             answer = W.QMessageBox.question(
                 self, "Snapline", t("Close without saving this draft?", "不保存这份草稿并关闭？"),
                 W.QMessageBox.Discard | W.QMessageBox.Cancel, W.QMessageBox.Cancel)
             if answer != W.QMessageBox.Discard:
                 event.ignore()
+        if event.isAccepted():
+            self.shelf.clear_all()
+            if self.tray:
+                self.tray.hide()
 
 
 def open_editor(paths):
@@ -331,9 +432,11 @@ def open_editor(paths):
 
 
 def main():
-    # File arguments are not Qt flags. No background monitoring or clipboard reads.
+    # File arguments are not Qt flags. Clipboard monitoring always starts off.
     app = W.QApplication(["Snapline"])
     window = open_editor(sys.argv[1:])
+    if len(sys.argv) == 1:
+        window.mode(True)
     return app.exec() if hasattr(app, "exec") else app.exec_()
 
 

@@ -131,3 +131,32 @@ try saveWord(limit, "max.docx")
 let wordLeftovers = try fm.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".partial") }
 precondition(wordLeftovers.isEmpty)
 print("DOCX: order, format mismatch, path guards, partial cleanup, 32 steps and 1/16 save passed")
+
+// Simulate a picker returning two images with the same filename from
+// different folders. ImageIO is covered separately on macOS.
+let left = file("left/capture.png"), right = file("right/capture.png")
+for url in [left, right] {
+    try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+}
+try one.write(to: left)
+try two.write(to: right)
+func load(_ url: URL) throws -> Data { try Data(contentsOf: url) }
+let mixed = try locked.importing([right, left], outside: managed, freeze: load)
+precondition(mixed.steps.map(\.png) == [two, one, two, one])
+precondition(Set(mixed.steps.map(\.id)).count == 4)
+for urls in [[], [left, left], [left, file("not-there.png")],
+             [file("alias/one.png")], [file("storage/Originals/one.png")]] {
+    rejected { _ = try locked.importing(urls, outside: managed, freeze: load) }
+}
+rejected { _ = try limit.importing([left], outside: managed) { _ in fatalError("decoded past limit") } }
+precondition(locked.steps.map(\.png) == [two, one])
+try fm.moveItem(at: left, to: file("moved.png"))
+try saveWord(mixed, "mixed.docx")
+#if os(macOS)
+let picked = try locked.importing([right], outside: managed, freeze: ReportImage.freeze)
+precondition(picked.steps.count == 3)
+let large = try ReportImage.freeze(file("private-synthetic-source-green.png"))
+let thumbnail = try ReportImage.thumbnail(large)
+try thumbnail.write(to: file("thumbnail.png"))
+#endif
+print("Batch picker model: draft isolation, same-name order, failure rollback, frozen export passed")

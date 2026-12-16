@@ -2,7 +2,10 @@
 
 Open the existing menu-bar app on macOS 14 or later. Choose **Create picture
 report…**. Click a screenshot on the top strip to freeze that step. New
-captures can appear in this strip; none is added automatically. Review the
+captures can appear in this strip; none is added automatically. For older
+screenshots, choose **Add saved images…** (⌘O) and select one or more local
+stills outside Snapline storage. The selection is added to the draft only,
+not to the shelf. If any file fails, none of that batch is added. Review the
 selected pixels by clicking the thumbnail in a numbered row. Move rows up or
 down, give them captions and optionally name the report. Choose a new local
 filename. Neither export requires an internet connection or Office installation.

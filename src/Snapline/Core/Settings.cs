@@ -94,7 +94,9 @@ public sealed class Settings
     public Dictionary<string, NoteData> Notes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>auto, light or dark.</summary>
     public string Appearance { get; set; } = "auto";
-    /// <summary>auto, en or ar.</summary>
+    /// <summary>none, postcard or chime. Never included in files or exports.</summary>
+    public string Ornament { get; set; } = "none";
+    /// <summary>auto, en, ar or zh-CN.</summary>
     public string Language { get; set; } = "auto";
     public bool Welcomed { get; set; }
     public string HotKey { get; set; } = "Ctrl+Alt+Shift+T";

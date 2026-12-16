@@ -1,0 +1,399 @@
+"""A session-only screenshot rack. Clipboard monitoring is explicitly opt-in."""
+from pathlib import Path
+
+try:
+    from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
+except ModuleNotFoundError as exc:
+    if exc.name != "PySide6":
+        raise
+    from PySide2 import QtCore as C, QtGui as G, QtWidgets as W
+
+from report import MAX_PIXELS, MAX_SIDE, MAX_TOTAL, decode_picture, read_picture
+
+CAPACITY = 8
+BYTE_LIMIT = 32 * 1024 * 1024
+
+
+def t(en, zh):
+    return zh if C.QLocale.system().name().startswith("zh") else en
+
+
+def eligible(mime, allow_file=False):
+    if mime is None:
+        return False
+    formats = mime.formats()
+    if any("passwordmanagerhint" in fmt.lower() for fmt in formats):
+        return False
+    if mime.hasUrls():
+        if not allow_file:
+            return False
+        urls = mime.urls()
+        return len(urls) == 1 and urls[0].isLocalFile() and not urls[0].host()
+    return any(fmt in formats for fmt in ("image/png", "image/jpeg", "application/x-qt-image"))
+
+
+def payload(mime, allow_file=False):
+    """Read just the image; never follow a clipboard URL or inspect clipboard text."""
+    if not eligible(mime, allow_file):
+        return None
+    if mime.hasUrls():
+        return Path(mime.urls()[0].toLocalFile())
+    for fmt in ("image/png", "image/jpeg"):
+        if mime.hasFormat(fmt):
+            data = mime.data(fmt)
+            if 0 < data.size() <= MAX_TOTAL:
+                return bytes(data)
+            return None
+    image = mime.imageData()
+    if isinstance(image, G.QPixmap):
+        image = image.toImage()
+    if (isinstance(image, G.QImage) and not image.isNull()
+            and max(image.width(), image.height()) <= MAX_SIDE
+            and image.width() * image.height() <= MAX_PIXELS
+            and image.sizeInBytes() <= MAX_TOTAL):
+        return image.copy()  # detach from the clipboard provider on the GUI thread
+    return None
+
+
+def normalize(source):
+    if isinstance(source, Path):
+        return read_picture(source)
+    if isinstance(source, G.QImage):
+        buf = C.QBuffer()
+        if not buf.open(C.QIODevice.WriteOnly) or not source.save(buf, "PNG"):
+            raise ValueError("Image conversion failed")
+        source = bytes(buf.data())
+    return decode_picture(source)
+
+
+def drag_data(picture):
+    # Copy pixels only: no file path, temporary file, remote URL, or report metadata.
+    mime = C.QMimeData()
+    mime.setData("image/png", picture.png)
+    mime.setImageData(G.QImage.fromData(picture.png, "PNG"))
+    return mime
+
+
+class Cards(W.QListWidget):
+    def __init__(self, shelf):
+        super().__init__()
+        self.shelf = shelf
+        self.setViewMode(W.QListView.IconMode)
+        self.setMovement(W.QListView.Static)
+        self.setWrapping(False)
+        self.setIconSize(C.QSize(122, 77))
+        self.setGridSize(C.QSize(147, 112))
+        self.setHorizontalScrollMode(W.QAbstractItemView.ScrollPerPixel)
+        self.setVerticalScrollBarPolicy(C.Qt.ScrollBarAlwaysOff)
+        self.setFixedHeight(145)
+        self.setDragDropMode(W.QAbstractItemView.DragOnly)
+        self.setAccessibleName(t("Temporary screenshots", "临时截图"))
+
+    def startDrag(self, actions):
+        i = self.currentRow()
+        if i < 0 or self.shelf.busy:
+            return
+        self.shelf.dragging = True
+        self.shelf.collapse_timer.stop()
+        drag = G.QDrag(self)
+        try:
+            drag.setMimeData(drag_data(self.shelf.pictures[i]))
+            drag.setPixmap(self.item(i).icon().pixmap(110, 68))
+            run = drag.exec if hasattr(drag, "exec") else drag.exec_
+            run(C.Qt.CopyAction)
+        finally:
+            drag.deleteLater()
+            self.shelf.dragging = False
+            self.shelf.resume_pending()
+            self.shelf.leave()
+
+
+class Decoder(C.QThread):
+    def __init__(self, source):
+        super().__init__()
+        self.source, self.result = source, None
+
+    def run(self):
+        try:
+            self.result = normalize(self.source)
+        except Exception:
+            # Malformed input is not an application error. Never log clipboard data.
+            pass
+        finally:
+            self.source = None
+
+
+NIGHT = """
+QWidget#rack {background: #172233;}
+QLabel, QCheckBox {color: #e0ebfc;}
+QLabel#helper {color: #bdcfe6;}
+QListWidget, QPushButton {background: #233347; border-color: #456080; color: #edf5ff;}
+QListWidget::item:selected, QPushButton:hover {background: #365678; color: white;}
+QListWidget::item:!selected:hover {background: #2e4056;}
+QPushButton:disabled, QPushButton#primary:disabled {background: #283546; color: #a2afc0;}
+"""
+
+
+class Shelf(W.QWidget):
+    def __init__(self, editor):
+        super().__init__()
+        self.editor = editor
+        self.pictures = []
+        self.job = None
+        self.dragging = False
+        self.reading = False
+        self.session = 0
+        self.watching = False
+        self.pending = False
+        self.collapse_timer = C.QTimer(self)
+        self.collapse_timer.setSingleShot(True)
+        self.collapse_timer.timeout.connect(self.auto_fold)
+        self.timer = C.QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.timeout.connect(self.changed_image)
+
+        layout = W.QVBoxLayout(self)
+        layout.setContentsMargins(14, 10, 14, 10)
+        layout.setSpacing(8)
+        bar = W.QHBoxLayout()
+        self.counter = W.QLabel()
+        self.watch = W.QPushButton(t("Watch images", "监听图片"))
+        self.watch.setCheckable(True)
+        self.watch.setStyleSheet("QPushButton:checked {background:#995324; color:white;}")
+        self.watch.toggled.connect(self.toggle)
+        self.paste = W.QPushButton(t("Paste image", "粘贴图片"))
+        self.paste.setShortcut("Ctrl+V")
+        self.paste.clicked.connect(self.paste_once)
+        self.fold = W.QPushButton()
+        self.fold.clicked.connect(lambda: self.set_folded(not self.body.isHidden()))
+        self.report = W.QPushButton()
+        self.report.clicked.connect(lambda: editor.mode(False))
+        bar.addWidget(self.counter)
+        bar.addStretch()
+        for widget in (self.watch, self.paste, self.fold, self.report):
+            bar.addWidget(widget)
+        layout.addLayout(bar)
+        self.body = W.QWidget()
+        body = W.QVBoxLayout(self.body)
+        body.setContentsMargins(0, 0, 0, 0)
+        self.cards = Cards(self)
+        self.cards.currentRowChanged.connect(self.selection)
+        self.cards.itemActivated.connect(self.add_selected)
+        body.addWidget(self.cards)
+        self.fade = W.QGraphicsOpacityEffect(self.cards)
+        self.fade.setEnabled(False)
+        self.fade.setOpacity(1.0)
+        self.cards.setGraphicsEffect(self.fade)
+        self.arrival = C.QPropertyAnimation(self.fade, b"opacity", self)
+        self.arrival.setDuration(135)
+        self.arrival.setStartValue(0.78)
+        self.arrival.setEndValue(1.0)
+        self.arrival.finished.connect(lambda: self.fade.setEnabled(False))
+        controls = W.QHBoxLayout()
+        self.add = W.QPushButton(t("Add to report", "加入报告"))
+        self.add.setObjectName("primary")
+        self.add.clicked.connect(self.add_selected)
+        self.remove = W.QPushButton(t("Remove", "移除"))
+        self.remove.clicked.connect(self.remove_selected)
+        self.clear = W.QPushButton(t("Clear shelf", "清空截图架"))
+        self.clear.clicked.connect(self.clear_all)
+        for widget in (self.add, self.remove, self.clear):
+            controls.addWidget(widget)
+        controls.addStretch()
+        self.auto = W.QCheckBox(t("Auto-fold", "自动收起"))
+        self.auto.toggled.connect(self.arm)
+        self.dark = W.QCheckBox(t("Dark", "深色"))
+        self.dark.toggled.connect(editor.restyle)
+        controls.addWidget(self.auto)
+        controls.addWidget(self.dark)
+        body.addLayout(controls)
+        self.status = W.QLabel()
+        self.status.setObjectName("helper")
+        self.status.setWordWrap(True)
+        self.status.setTextFormat(C.Qt.PlainText)
+        body.addWidget(self.status)
+        layout.addWidget(self.body)
+        self.fold.setText(t("Fold", "收起"))
+        self.update_counts()
+        self.selection(-1)
+        self.status.setText(t("Drop one picture or paste it. Drag a card to an image-aware app.",
+                              "拖入一张图片或粘贴图片。可将卡片拖至支持接收图片的应用。"))
+
+    @property
+    def busy(self):
+        return self.job is not None or self.dragging or self.reading
+
+    def arm(self, enabled):
+        if enabled:
+            self.leave()
+        else:
+            self.collapse_timer.stop()
+
+    def leave(self):
+        if self.auto.isChecked() and not self.body.isHidden() and self.isVisible():
+            self.collapse_timer.start(2500)
+
+    def auto_fold(self):
+        if (self.auto.isChecked() and not self.editor.underMouse() and not self.dragging
+                and self.isVisible() and not W.QApplication.activeModalWidget()):
+            self.set_folded(True)
+
+    def set_folded(self, folded):
+        self.body.setVisible(not folded)
+        self.fold.setText(t("Expand", "展开") if folded else t("Fold", "收起"))
+        self.editor.fit_shelf()
+
+    def update_counts(self):
+        self.counter.setText(f"Snapline   {len(self.pictures)}/{CAPACITY}")
+        self.report.setText(t("Report", "报告") + f" ({len(self.editor.items)})")
+        self.clear.setEnabled(bool(self.pictures) or self.job is not None or self.watch.isChecked())
+
+    def selection(self, index):
+        self.add.setEnabled(index >= 0)
+        self.remove.setEnabled(index >= 0)
+
+    def refresh(self, index):
+        self.cards.clear()
+        for p in self.pictures:
+            pixmap = G.QPixmap()
+            pixmap.loadFromData(p.thumbnail)
+            self.cards.addItem(W.QListWidgetItem(G.QIcon(pixmap), f"{p.width} × {p.height}"))
+        self.cards.setCurrentRow(index)
+        self.update_counts()
+
+    def remove_selected(self):
+        i = self.cards.currentRow()
+        if i >= 0:
+            self.pictures.pop(i)
+            self.refresh(min(i, len(self.pictures) - 1))
+
+    def clear_all(self):
+        self.stop()
+        self.pictures.clear()
+        self.refresh(-1)
+        self.status.setText(t("Shelf cleared. Report unchanged.", "已清空截图架，报告不受影响。"))
+
+    def add_selected(self):
+        i = self.cards.currentRow()
+        if i >= 0:
+            if self.editor.add_snapshot(self.pictures[i]):
+                self.status.setText(t("Added to report. Open Report to edit captions and order.",
+                                      "已加入报告。打开报告可编辑图注和顺序。"))
+            else:
+                self.status.setText(t("Already included or report full.", "报告已有此图或已满。"))
+            self.update_counts()
+
+    def toggle(self, enabled):
+        clipboard = W.QApplication.clipboard()
+        if enabled:
+            before = self.session
+            answer = W.QMessageBox.question(
+                self, "Snapline", t(
+                    "Collect newly copied images from any app, including private images? "
+                    "Up to 8 are kept in memory, not added to reports. Folding keeps watching. "
+                    "Stop, minimize or switch to Report to pause.",
+                    "收集所有应用新复制的图片（可能包含隐私）？最多在内存保留 8 张，不自动加入报告。"
+                    "收起后仍监听。停止、最小化或切换到报告即可暂停。"),
+                W.QMessageBox.Yes | W.QMessageBox.No, W.QMessageBox.No
+            )
+            if (answer != W.QMessageBox.Yes or before != self.session
+                    or not self.isVisible() or not self.watch.isChecked()):
+                self.watch.blockSignals(True)
+                self.watch.setChecked(False)
+                self.watch.blockSignals(False)
+                return
+            clipboard.dataChanged.connect(self.changed)
+            self.watching = True
+        elif self.watching:
+            self.watching = False
+            clipboard.dataChanged.disconnect(self.changed)
+            self.cancel_pending()
+        self.update_counts()
+        self.watch.setText(t("Watching • Stop", "监听中 · 停止") if enabled
+                           else t("Watch images", "监听图片"))
+        self.status.setText(t("Watching new images only. Paste if your desktop blocks background access.",
+                              "仅监听新图片。桌面限制后台访问时请手动粘贴。") if enabled
+                            else t("Watching stopped.", "已停止监听。"))
+
+    def cancel_pending(self):
+        self.timer.stop()
+        self.arrival.stop()
+        self.fade.setEnabled(False)
+        self.pending = False
+        self.session += 1  # discard any image still being decoded
+
+    def stop(self):
+        self.watch.setChecked(False)
+        self.cancel_pending()
+        self.collapse_timer.stop()
+
+    def changed(self):
+        if self.watching and self.isVisible():
+            self.timer.start(90)  # coalesce clipboard flavor notifications, no idle polling
+
+    def changed_image(self):
+        if not self.watching or not self.isVisible():
+            return
+        if self.busy:
+            self.pending = True
+            return
+        self.receive_clipboard(False)
+
+    def paste_once(self):
+        if not self.busy:
+            self.timer.stop()
+            self.receive_clipboard(True)
+
+    def receive_clipboard(self, manual):
+        generation = self.session
+        self.reading = True
+        try:
+            data = payload(W.QApplication.clipboard().mimeData())
+        except (RuntimeError, ValueError):
+            data = None
+        finally:
+            self.reading = False
+        if generation != self.session:
+            return
+        if data is not None:
+            self.load(data)
+        else:
+            if manual:
+                self.status.setText(t("Copy a PNG or JPEG image first.", "请先复制 PNG 或 JPEG 图片。"))
+            self.resume_pending()
+
+    def load(self, source):
+        self.paste.setEnabled(False)
+        self.job = Decoder(source)
+        self.job.generation = self.session
+        self.job.finished.connect(self.complete)
+        self.update_counts()
+        self.job.start()
+
+    def complete(self):
+        job, self.job = self.job, None
+        self.paste.setEnabled(True)
+        if self.session == job.generation:
+            pic = job.result
+            if pic is None or len(pic.png) > BYTE_LIMIT:
+                self.status.setText(t("Unsupported or too large.", "格式不支持或图片过大。"))
+            else:
+                self.pictures = [p for p in self.pictures if p.digest != pic.digest]
+                self.pictures.insert(0, pic)
+                while len(self.pictures) > CAPACITY or sum(len(p.png) for p in self.pictures) > BYTE_LIMIT:
+                    self.pictures.pop()
+                self.refresh(0)
+                if self.body.isVisible() and W.QApplication.isEffectEnabled(C.Qt.UI_AnimateCombo):
+                    self.arrival.stop()
+                    self.fade.setEnabled(True)
+                    self.arrival.start()
+                self.status.setText(t("Newest first. Drag pixels out or add the selected card to your report.",
+                                      "新图在前。可拖出图片，或将所选卡片加入报告。"))
+        self.update_counts()
+        job.deleteLater()
+        self.resume_pending()
+
+    def resume_pending(self):
+        if self.pending:
+            self.pending = False
+            self.changed()

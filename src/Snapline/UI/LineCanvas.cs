@@ -85,6 +85,7 @@ public sealed class LineCanvas : Canvas
             Opacity = 0,
             Cursor = System.Windows.Input.Cursors.Hand,
             ToolTip = Strings.NewCaptureTip,
+            FlowDirection = Strings.Flow,
         };
         // The hint is a button too: click it to start a snip.
         _hint.MouseLeftButtonUp += (_, e) => { e.Handled = true; Snapline.Interop.Shell.Snip(); };
@@ -110,7 +111,7 @@ public sealed class LineCanvas : Canvas
         _tag = BuildTag();
         Children.Add(_tag);
         SetZIndex(_tag, 2);
-        _clearButton=new Button {Content=Strings.ClearAll,FontSize=11,Padding=new Thickness(9,3,9,3),
+        _clearButton=new Button {FlowDirection=Strings.Flow,Content=Strings.ClearAll,FontSize=11,Padding=new Thickness(9,3,9,3),
             Background=Theme.Freeze(new SolidColorBrush(Theme.HintFill)),Foreground=Theme.Freeze(new SolidColorBrush(Theme.Primary)),
             Cursor=System.Windows.Input.Cursors.Hand,ToolTip=Strings.ClearConfirm};
         _clearButton.Click+=(_,e)=>{e.Handled=true;ClearRequested?.Invoke();};
@@ -140,7 +141,12 @@ public sealed class LineCanvas : Canvas
         ((TextBlock)_hint.Child).Text = Strings.Hint;
         _hint.ToolTip = Strings.NewCaptureTip;
         _hint.FlowDirection = Strings.Flow;
-        _clearButton.Content=Strings.ClearAll;
+        _tag.ToolTip = Strings.Menu;
+        _clearButton.Content = Strings.ClearAll;
+        _clearButton.ToolTip = Strings.ClearConfirm;
+        _clearButton.FlowDirection = Strings.Flow;
+        _clearButton.Background = Theme.Freeze(new SolidColorBrush(Theme.HintFill));
+        _clearButton.Foreground = Theme.Freeze(new SolidColorBrush(Theme.Primary));
         // Cards are rebuilt with the new colours.
         foreach (var c in _cards.ToList()) Children.Remove(c);
         _cards.Clear();

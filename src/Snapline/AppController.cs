@@ -58,6 +58,7 @@ public sealed class AppController : IDisposable
     public AppController(bool testing = false)
     {
         _testMode=testing;
+        Strings.Refresh();
         if(CaptureSession.Refresh(Settings.Current,CaptureSession.CurrentKey,CaptureSession.Today,Shell.Recycle)) Settings.Current.Save();
         _line=new Line();
         OleInitialize(IntPtr.Zero);
@@ -65,7 +66,6 @@ public sealed class AppController : IDisposable
         Originals.Sweep(_line.Items.Select(i => i.Path));
         Theme.ApplySetting();
         Theme.Apply();
-        Strings.Refresh();
 
         _panel = new LineWindow(_line);
         _panel.PlaceOn();
@@ -551,7 +551,7 @@ public sealed class AppController : IDisposable
         MessageBox.Show(
             $"{Strings.AppName} {version}\n{Strings.Tagline}\n\n" +
             string.Format(Strings.AboutBody, Settings.Current.HotKey) + "\n\n" +
-            $"Caught captures live in\n{Inbox.Folder}\n\nSettings: {Path.Combine(Settings.Folder, "settings.json")}",
+            string.Format(Strings.AboutStorage, Inbox.Folder, Path.Combine(Settings.Folder, "settings.json")),
             Strings.About, MessageBoxButton.OK, MessageBoxImage.None, MessageBoxResult.OK,
             Strings.IsRtl ? MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign : MessageBoxOptions.None);
     }

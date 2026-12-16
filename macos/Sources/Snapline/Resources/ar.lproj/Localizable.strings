@@ -108,10 +108,8 @@
 "Create picture report…" = "إنشاء تقرير مصوّر…";
 "Picture report" = "تقرير مصوّر";
 "Report title" = "عنوان التقرير";
-"Select captures from the line. Only the steps below will be saved." = "اختر لقطات من الحبل. لن تُحفظ إلا الخطوات أدناه.";
 "Add capture" = "إضافة لقطة";
 "No steps selected" = "لم تختر أي خطوات";
-"Take a screenshot, then choose its thumbnail above." = "التقط صورة للشاشة ثم اختر صورتها المصغرة أعلاه.";
 "Review each frozen image before sharing. Closing discards this draft." = "راجع كل صورة محفوظة قبل المشاركة. تُحذف المسودة عند إغلاق النافذة.";
 "Close draft" = "إغلاق المسودة";
 "Save editable DOCX…" = "حفظ ملف DOCX قابل للتعديل…";
@@ -127,3 +125,7 @@
 "Cannot add this capture. Use a local still up to 24 MP and 32 MiB." = "تعذرت إضافة هذه اللقطة. استخدم صورة محلية ثابتة لا تتجاوز ٢٤ ميغابكسل و٣٢ ميبيبايت.";
 "Choose a new name in a local folder outside Snapline storage." = "اختر اسمًا جديدًا في مجلّد محلي خارج مجلّد Snapline.";
 "Not saved. Try a new name in a local, unlinked folder outside Snapline." = "لم يُحفظ التقرير. جرّب اسمًا جديدًا في مجلّد محلي غير مرتبط خارج مجلّد Snapline.";
+"Only the steps below will be saved." = "لن تُحفظ إلا الخطوات أدناه.";
+"Add saved images…" = "إضافة صور محفوظة…";
+"Select a capture above or add saved images." = "اختر لقطة من الأعلى أو أضف صورًا محفوظة.";
+"No files added. Choose local stills outside Snapline storage, up to 24 MP and 32 MiB each." = "لم تُضف أي ملفات. اختر صورًا محلية ثابتة من خارج مجلّد Snapline، لا تتجاوز كل صورة ٢٤ ميغابكسل و٣٢ ميبيبايت.";

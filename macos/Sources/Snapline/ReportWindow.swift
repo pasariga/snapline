@@ -1,5 +1,4 @@
 import AppKit
-import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -60,8 +59,12 @@ private struct ReportComposer: View {
             TextField(L("Report title"), text: Binding(
                 get: { draft.title }, set: { draft.title = String($0.prefix(160)) }
             )).font(.title2).textFieldStyle(.plain)
-            Text(L("Select captures from the line. Only the steps below will be saved."))
-                .foregroundStyle(.secondary)
+            HStack {
+                Text(L("Only the steps below will be saved.")).foregroundStyle(.secondary)
+                Spacer()
+                Button(L("Add saved images…")) { chooseFiles() }
+                    .keyboardShortcut("o", modifiers: .command)
+            }
             ScrollView(.horizontal) {
                 HStack {
                     ForEach(eligible) { item in
@@ -76,7 +79,7 @@ private struct ReportComposer: View {
 
             if draft.steps.isEmpty {
                 ContentUnavailableView(L("No steps selected"), systemImage: "photo.on.rectangle.angled",
-                    description: Text(L("Take a screenshot, then choose its thumbnail above.")))
+                    description: Text(L("Select a capture above or add saved images.")))
             } else {
                 ScrollView {
                     VStack(spacing: 8) {
@@ -152,21 +155,60 @@ private struct ReportComposer: View {
         Task { @MainActor in
             defer { owner.busy = false }
             do {
-                let png = try await Task.detached(priority: .userInitiated) {
-                    try ReportImage.freeze(url)
+                let (png, previewData) = try await Task.detached(priority: .userInitiated) {
+                    let png = try ReportImage.freeze(url)
+                    return (png, try ReportImage.thumbnail(png))
                 }.value
                 guard eligible.contains(where: { $0.id == item.id }),
-                      let source = CGImageSourceCreateWithData(png as CFData, nil),
-                      let small = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                          kCGImageSourceCreateThumbnailFromImageAlways: true,
-                          kCGImageSourceThumbnailMaxPixelSize: 220
-                      ] as CFDictionary) else { throw ReportDraft.Failure.selection }
+                      let thumb = NSImage(data: previewData) else {
+                    throw ReportDraft.Failure.selection
+                }
                 try draft.add(item.id, png: png)
-                thumbs[item.id] = NSImage(cgImage: small, size: NSSize(width: small.width, height: small.height))
+                thumbs[item.id] = thumb
             } catch ReportDraft.Failure.tooLarge {
                 failure = L("Start a new report after 32 steps or 48 MiB of images.")
             } catch {
                 failure = L("Cannot add this capture. Use a local still up to 24 MP and 32 MiB.")
+            }
+        }
+    }
+
+    private func chooseFiles() {
+        guard !owner.busy else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .jpeg, .heic, .tiff]
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = true
+        panel.resolvesAliases = false
+        guard panel.runModal() == .OK else { return }
+        let urls = panel.urls
+        let before = draft
+        let storage = Settings.folder
+        owner.busy = true
+        Task { @MainActor in
+            defer { owner.busy = false }
+            do {
+                let (updated, thumbnails) = try await Task.detached(priority: .userInitiated) {
+                    let batch = try before.importing(urls, outside: storage) { url in
+                        try autoreleasepool { try ReportImage.freeze(url) }
+                    }
+                    var small: [UUID: Data] = [:]
+                    for step in batch.steps.dropFirst(before.steps.count) {
+                        small[step.id] = try autoreleasepool { try ReportImage.thumbnail(step.png) }
+                    }
+                    return (batch, small)
+                }.value
+                var previews = thumbs
+                for (id, png) in thumbnails {
+                    guard let image = NSImage(data: png) else { throw ReportDraft.Failure.selection }
+                    previews[id] = image
+                }
+                thumbs = previews
+                draft = updated
+            } catch ReportDraft.Failure.tooLarge {
+                failure = L("Start a new report after 32 steps or 48 MiB of images.")
+            } catch {
+                failure = L("No files added. Choose local stills outside Snapline storage, up to 24 MP and 32 MiB each.")
             }
         }
     }

@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Automation;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
@@ -19,6 +20,7 @@ public sealed class SettingsWindow : Window
     private TextBlock _inbox = null!;
     private TextBox _offset = null!;
     private bool _building;
+    private ComboBox _language = null!;
 
     public static void Open(Action apply)
     {
@@ -32,11 +34,11 @@ public sealed class SettingsWindow : Window
     public static void Rebuild()
     {
         if (_open is null) return;
-        var apply = _open._apply;
-        var left = _open.Left; var top = _open.Top;
-        _open.Close();
-        Open(apply);
-        if (_open is not null) { _open.Left = left; _open.Top = top; }
+        var current = _open;
+        current.Title = $"{Strings.AppName} · {Strings.SettingsTitle}";
+        current.FlowDirection = Strings.Flow;
+        current.Content = current.Build();
+        current._language.Focus();
     }
 
     /// <summary>The settings page as a plain element, for the film.</summary>
@@ -55,8 +57,11 @@ public sealed class SettingsWindow : Window
     {
         _apply = apply;
         Title = $"{Strings.AppName} · {Strings.SettingsTitle}";
-        Width = 500; SizeToContent = SizeToContent.Height;
-        ResizeMode = ResizeMode.NoResize;
+        Width = Math.Min(520, SystemParameters.WorkArea.Width);
+        MinWidth = Math.Min(380, Width);
+        MinHeight = Math.Min(300, SystemParameters.WorkArea.Height);
+        SizeToContent = SizeToContent.Height;
+        ResizeMode = ResizeMode.CanResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         ShowInTaskbar = true;
         Icon = Brand.Icon;
@@ -72,8 +77,8 @@ public sealed class SettingsWindow : Window
 
     private void Paint()
     {
-        Background = (Brush)Application.Current.Resources["MenuBg"];
-        Foreground = (Brush)Application.Current.Resources["MenuFg"];
+        Background = SystemParameters.HighContrast ? SystemColors.WindowBrush : (Brush)Application.Current.Resources["MenuBg"];
+        Foreground = SystemParameters.HighContrast ? SystemColors.WindowTextBrush : (Brush)Application.Current.Resources["MenuFg"];
     }
 
     private UIElement Build()
@@ -85,6 +90,11 @@ public sealed class SettingsWindow : Window
         header.Margin = new Thickness(0, 0, 0, 6);
         stack.Children.Add(header);
 
+        // Keep the language switch discoverable even when the current language isn't readable.
+        _language = Choice(new[] { ("auto", Strings.Auto), ("en", "English"), ("zh-CN", "简体中文"), ("ar", "العربية") },
+            s.Language, value => { s.Language = value; Dispatcher.BeginInvoke(Rebuild); });
+        stack.Children.Add(Row(Strings.LanguageLabel, _language));
+
         // The line
         stack.Children.Add(Heading(Strings.SectionLine));
         stack.Children.Add(Check(Strings.RevealAtTopEdge, Strings.RevealAtTopEdgeTip, s.RevealAtTopEdge, v => s.RevealAtTopEdge = v));
@@ -95,8 +105,8 @@ public sealed class SettingsWindow : Window
         hideDelay.LostFocus+=(_,_)=>SaveDelay();
         hideDelay.KeyDown+=(_,e)=>{if(e.Key==Key.Enter){SaveDelay();Keyboard.ClearFocus();}};
         stack.Children.Add(Row(Strings.AutoHideDelay,hideDelay));
-        stack.Children.Add(Check("Compact preview for large captures (45% screen width)",
-            "Only the transient animation preview changes; original captures stay full resolution.",s.CompactFlightPreview,v=>s.CompactFlightPreview=v));
+        stack.Children.Add(Check(Strings.CompactFlight, Strings.CompactFlightTip,
+            s.CompactFlightPreview, v => s.CompactFlightPreview = v));
 
         _hotKey = new TextBox { Text = s.HotKey, IsReadOnly = true, Width = 170, Padding = new Thickness(8, 4, 8, 4), ToolTip = Strings.ShortcutTip, HorizontalAlignment = HorizontalAlignment.Left };
         _hotKey.PreviewKeyDown += OnHotKeyPressed;
@@ -126,9 +136,6 @@ public sealed class SettingsWindow : Window
 
         var appearance = Choice(new[] { ("auto", Strings.Auto), ("light", Strings.Light), ("dark", Strings.Dark) }, s.Appearance, v => s.Appearance = v);
         stack.Children.Add(Row(Strings.Appearance, appearance));
-
-        var language = Choice(new[] { ("auto", Strings.Auto), ("en", "English"), ("ar", "العربية") }, s.Language, v => { s.Language = v; Dispatcher.BeginInvoke(Rebuild); });
-        stack.Children.Add(Row(Strings.LanguageLabel, language));
 
         // Captures
         stack.Children.Add(Heading(Strings.SectionCaptures));
@@ -161,6 +168,7 @@ public sealed class SettingsWindow : Window
 
         stack.Children.Add(new TextBlock { Text = Strings.WatchFoldersLabel, Margin = new Thickness(0, 12, 0, 4) });
         _folders = new ListBox { Height = 84, Margin = new Thickness(0, 0, 0, 6), FlowDirection = FlowDirection.LeftToRight };
+        AutomationProperties.SetName(_folders, Strings.WatchFoldersLabel);
         _folders.Items.Add(new ListBoxItem { Content = Shell.ScreenshotsFolder(), IsEnabled = false, Opacity = 0.6 });
         foreach (var f in s.WatchFolders) _folders.Items.Add(f);
         stack.Children.Add(_folders);
@@ -204,26 +212,41 @@ public sealed class SettingsWindow : Window
             Margin = new Thickness(0, 16, 0, 0), Opacity = 0.6, FontSize = 11, TextWrapping = TextWrapping.Wrap,
         });
         _building = false;
-        return new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, MaxHeight = SystemParameters.WorkArea.Height - 80 };
+        return new ScrollViewer { Content = stack, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            MaxHeight = Math.Max(160, SystemParameters.WorkArea.Height - 80) };
     }
 
-    private TextBlock Heading(string text) => new()
+    private static Border Heading(string text)
     {
-        Text = text, FontWeight = FontWeights.SemiBold, FontSize = 14, Margin = new Thickness(0, 12, 0, 6),
-    };
+        var heading = new Border
+        {
+            BorderThickness = new Thickness(0, 1, 0, 0),
+            Margin = new Thickness(0, 16, 0, 6),
+            Padding = new Thickness(0, 10, 0, 0),
+            Child = new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, FontSize = 15 },
+        };
+        heading.SetResourceReference(Border.BorderBrushProperty,
+            SystemParameters.HighContrast ? SystemColors.WindowTextBrushKey : "MenuSeparator");
+        return heading;
+    }
 
     private static DockPanel Row(string label, UIElement control, string? tip = null)
     {
-        var row = new DockPanel { Margin = new Thickness(0, 6, 0, 2), LastChildFill = false };
-        var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center, Width = 230, TextWrapping = TextWrapping.Wrap, ToolTip = tip };
-        row.Children.Add(text);
+        var row = new DockPanel { Margin = new Thickness(0, 6, 0, 2) };
+        var text = new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(0, 0, 12, 0), TextWrapping = TextWrapping.Wrap, ToolTip = tip };
+        AutomationProperties.SetLabeledBy(control, text);
+        DockPanel.SetDock(control, Dock.Right);
         row.Children.Add(control);
+        row.Children.Add(text);
         return row;
     }
 
     private CheckBox Check(string label, string? tip, bool value, Action<bool> set)
     {
-        var box = new CheckBox { Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap }, IsChecked = value, Margin = new Thickness(0, 4, 0, 4), ToolTip = tip, Foreground = Foreground };
+        var box = new CheckBox { Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap }, IsChecked = value, Margin = new Thickness(0, 4, 0, 4), ToolTip = tip };
+        box.SetResourceReference(ForegroundProperty, SystemParameters.HighContrast ? SystemColors.WindowTextBrushKey : "MenuFg");
+        AutomationProperties.SetName(box, label);
         box.Checked += (_, _) => { set(true); Changed(); };
         box.Unchecked += (_, _) => { set(false); Changed(); };
         return box;

@@ -12,12 +12,11 @@ namespace Snapline.UI;
 /// <summary>Opt-in snapshot of the shelf. Reordering or closing this draft never mutates the line.</summary>
 internal sealed class ReportWindow : Window
 {
-    private static string T(string english, string arabic) => Strings.IsRtl ? arabic : english;
-    internal static string Command => T("Create picture report…", "إنشاء تقرير بالصور…");
+    internal static string Command => Strings.CreateReport;
     private readonly TextBox _title = new() { MaxLength = 120, Padding = new Thickness(6) };
     private readonly StackPanel _rows = new();
     private readonly Button _save = new() { Padding = new Thickness(16, 6, 16, 6) };
-    private readonly Button _review = new() { Content = T("Review…", "مراجعة…"),
+    private readonly Button _review = new() { Content = Strings.Review,
         Padding = new Thickness(12, 6, 12, 6), Margin = new Thickness(0, 0, 10, 0) };
     private readonly TextBlock _status = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly List<Row> _items = [];
@@ -31,7 +30,7 @@ internal sealed class ReportWindow : Window
         internal readonly CheckBox Select = new() { VerticalAlignment = VerticalAlignment.Center };
         internal readonly Image Preview = new() { Source = item.Thumb, Width = 126, Height = 82, Stretch = Stretch.Uniform };
         internal readonly Button Zoom = new() { Padding = new Thickness(0), IsEnabled = false,
-            FlowDirection = FlowDirection.LeftToRight, ToolTip = T("Review sequence from this step", "مراجعة التسلسل من هذه الخطوة") };
+            FlowDirection = FlowDirection.LeftToRight, ToolTip = Strings.ReviewFromStep };
         internal readonly TextBox Caption = new() { MaxLength = 180, Padding = new Thickness(6), IsEnabled = false,
             Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
         internal byte[]? Pixels;
@@ -53,16 +52,15 @@ internal sealed class ReportWindow : Window
         var top = new StackPanel();
         DockPanel.SetDock(top, Dock.Top);
         root.Children.Add(top);
-        var titleLabel = new Label { Content = T("Report title (optional)", "عنوان التقرير (اختياري)"), Target = _title };
+        var titleLabel = new Label { Content = Strings.ReportTitle, Target = _title };
         top.Children.Add(titleLabel);
         top.Children.Add(_title);
         top.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(4, 12, 4, 10),
-            Text = T("Select pictures and review the previews. Add captions and arrange top to bottom. Only checked pictures are frozen and included. Visible details remain. Save to a new local file.",
-                "حدد الصور وراجع المعاينات. أضف تعليقات ورتّب من الأعلى للأسفل. تُحفظ نسخة ثابتة من الصور المحددة فقط. تبقى التفاصيل المرئية. احفظ في ملف محلي جديد.") });
+            Text = Strings.ReportInstructions });
         var bottom = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };
         DockPanel.SetDock(bottom, Dock.Bottom);
         root.Children.Add(bottom);
-        var cancel = new Button { Content = T("Cancel", "إلغاء"), IsCancel = true, Padding = _save.Padding,
+        var cancel = new Button { Content = Strings.Cancel, IsCancel = true, Padding = _save.Padding,
             Margin = new Thickness(10, 0, 0, 0) };
         DockPanel.SetDock(cancel, Dock.Right);
         bottom.Children.Add(cancel);
@@ -96,7 +94,7 @@ internal sealed class ReportWindow : Window
             foreach (int delta in new[] { -1, 1 })
             {
                 var move = new Button { Content = delta < 0 ? "↑" : "↓", Width = 36, Height = 30,
-                    ToolTip = delta < 0 ? T("Move up", "تحريك لأعلى") : T("Move down", "تحريك لأسفل") };
+                    ToolTip = delta < 0 ? Strings.MoveUp : Strings.MoveDown };
                 AutomationProperties.SetName(move, (string)move.ToolTip);
                 move.Click += (_, _) =>
                 {
@@ -128,21 +126,21 @@ internal sealed class ReportWindow : Window
             bool included = row.Pixels != null;
             row.Caption.IsEnabled = row.Zoom.IsEnabled = included;
             AutomationProperties.SetName(row.Zoom, $"{row.Zoom.ToolTip} {i + 1}");
-            row.Caption.ToolTip = T("Optional caption", "تعليق اختياري");
+            row.Caption.ToolTip = Strings.OptionalCaption;
             AutomationProperties.SetName(row.Caption, $"{row.Caption.ToolTip} {i + 1}");
-            AutomationProperties.SetName(row.Select, $"{T("Picture", "صورة")} {i + 1}");
+            AutomationProperties.SetName(row.Select, $"{Strings.Picture} {i + 1}");
             row.Select.Content = included ? $"{++selected:D3}" : "";
         }
-        _save.Content = T("Save DOCX", "حفظ DOCX");
+        _save.Content = Strings.SaveDocx;
         _review.IsEnabled = _save.IsEnabled = selected > 0;
-        _status.Text = $"{selected} / {_items.Count}  ·  {T("Selected", "المحدد")}";
+        _status.Text = $"{selected} / {_items.Count}  ·  {Strings.Selected}";
     }
 
     private void Busy(bool value)
     {
         _busy = value;
         IsEnabled = !value;
-        if (value) _status.Text = T("Preparing…", "جارٍ التحضير…");
+        if (value) _status.Text = Strings.Preparing;
         else RefreshRows();
     }
 
@@ -181,8 +179,7 @@ internal sealed class ReportWindow : Window
         catch (Exception)
         {
             row.Select.IsChecked = false;
-            MessageBox.Show(this, T("Cannot add this picture. Check the file or reduce the selection (32 still images, 24 MP each, 96 MiB total PNG).",
-                "تعذر إضافة الصورة. تحقق من الملف أو قلل التحديد (32 صورة ثابتة، 24 ميغابكسل لكل صورة، 96 ميبيبايت PNG إجمالاً)."), Title);
+            MessageBox.Show(this, Strings.CannotSelect, Title);
         }
         finally { Busy(false); row.Select.Focus(); }
     }
@@ -192,10 +189,30 @@ internal sealed class ReportWindow : Window
         using var source = File.OpenRead(path);
         var decoder = BitmapDecoder.Create(source, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None);
         if (decoder.Frames.Count != 1) throw new InvalidDataException();
-        var frame = decoder.Frames[0];
-        if ((long)frame.PixelWidth * frame.PixelHeight > CaptureReport.MaxPixels) throw new InvalidDataException();
-        // Make a new pixel surface rather than copying an original container, thumbnail, or EXIF.
-        var bitmap = new WriteableBitmap(frame);
+        return FreezePixels(decoder.Frames[0], remaining);
+    }
+
+    internal static (byte[] Bytes, BitmapImage Preview) FreezePixels(BitmapSource frame, long remaining)
+    {
+        int width = frame.PixelWidth, height = frame.PixelHeight;
+        if (width < 1 || height < 1 || (long)width * height > CaptureReport.MaxPixels)
+            throw new InvalidDataException();
+        // Decode indexed and premultiplied sources to straight BGRA before discarding transparency.
+        // Copy only composited pixels into a clean surface: no original EXIF, palette or hidden RGB.
+        var source = frame.Format == PixelFormats.Bgra32 ? frame :
+            new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
+        var bitmap = new WriteableBitmap(width, height, 96, 96, PixelFormats.Bgra32, null);
+        int stride = checked(4 * width);
+        int block = Math.Min(height, Math.Max(1, (1024 * 1024) / stride));
+        var bufferPixels = new byte[checked(stride * block)];
+        for (int y = 0; y < height; y += block)
+        {
+            int rows = Math.Min(block, height - y);
+            var rect = new Int32Rect(0, y, width, rows);
+            source.CopyPixels(rect, bufferPixels, stride, 0);
+            ReportMatte.OnWhite(bufferPixels.AsSpan(0, stride * rows));
+            bitmap.WritePixels(rect, bufferPixels, stride, 0);
+        }
         var png = new PngBitmapEncoder();
         png.Frames.Add(BitmapFrame.Create(bitmap));
         using var buffer = new MemoryStream();
@@ -218,7 +235,7 @@ internal sealed class ReportWindow : Window
         bool saved = false;
         try
         {
-            var dialog = new SaveFileDialog { Filter = "Word (*.docx)|*.docx", DefaultExt = ".docx",
+            var dialog = new SaveFileDialog { Filter = $"{Strings.DocxFilter} (*.docx)|*.docx", DefaultExt = ".docx",
                 FileName = "Snapline-report.docx", OverwritePrompt = false };
             if (dialog.ShowDialog(this) != true) return;
             var title = _title.Text;
@@ -237,8 +254,7 @@ internal sealed class ReportWindow : Window
         }
         catch (Exception)
         {
-            MessageBox.Show(this, T("Nothing was exported. Choose a new .docx in a local folder outside Snapline storage (no linked folders). Existing files will not be replaced.",
-                "لم يتم التصدير. اختر ملف .docx جديدًا في مجلد محلي غير مرتبط خارج مساحة تخزين Snapline. لن يتم استبدال الملفات الموجودة."), Title);
+            MessageBox.Show(this, Strings.ExportError, Title);
         }
         finally { Busy(false); }
         if (saved && IsVisible) DialogResult = true;
