@@ -10,7 +10,7 @@ public sealed class Settings
     // Automated tests use a separate profile; normal launches keep existing settings.
     public static string Folder { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        Environment.GetEnvironmentVariable("SNAPLINE_TEST_PROFILE") ?? "Snapline Windows");
+        ReleaseChannel.ProfileFor(Environment.GetEnvironmentVariable("SNAPLINE_TEST_PROFILE")));
 
     /// <summary>The app used to be called Clothesline. Its folder, settings and caught captures come along.</summary>
     private static string Migrate(string folder)
@@ -70,7 +70,7 @@ public sealed class Settings
     public List<string> Pegged { get; set; } = new();
     public List<string> PinnedPaths { get; set; } = new();
     public bool SoundOn { get; set; } = true;
-    public bool CatchClipboard { get; set; } = true;
+    public bool CatchClipboard { get; set; } = ReleaseChannel.CatchClipboard;
     /// <summary>Keep the line down while a capture has not been used yet.</summary>
     public bool StayDownWhileUnused { get; set; }
     /// <summary>A photo dragged into an app leaves the line, as if it had been dropped into a folder.</summary>
@@ -99,7 +99,7 @@ public sealed class Settings
     /// <summary>auto, en, ar or zh-CN.</summary>
     public string Language { get; set; } = "auto";
     public bool Welcomed { get; set; }
-    public string HotKey { get; set; } = "Ctrl+Alt+Shift+T";
+    public string HotKey { get; set; } = ReleaseChannel.DefaultHotKey;
     public double AutoHideDelay { get; set; } = 2.5;
     public bool CompactFlightPreview { get; set; }
     public string? CaptureSessionKey { get; set; }

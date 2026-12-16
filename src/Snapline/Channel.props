@@ -1,0 +1,8 @@
+<Project>
+  <!-- Version is embedded when we build. Renaming or moving the EXE must not
+       silently opt a Preview into the stable profile or startup entry. -->
+  <PropertyGroup Condition="$(Version.Contains('-preview.'))">
+    <DefineConstants>$(DefineConstants);SNAPLINE_PREVIEW</DefineConstants>
+    <Product>Snapline Preview</Product>
+  </PropertyGroup>
+</Project>

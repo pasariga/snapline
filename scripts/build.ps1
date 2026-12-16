@@ -13,12 +13,16 @@ if ($Version -cnotmatch '^\d+\.\d+\.\d+(?:-[a-z0-9]+(?:[.-][a-z0-9]+)*)?$') {
     throw "Expected a version such as 1.6.2-windows.1. Got '$Version'."
 }
 
+$preview = $Version -cmatch '^\d+\.\d+\.\d+-preview\.\d+$'
+if ($Version.Contains('preview') -and !$preview) { throw 'Expected a preview version such as 1.7.0-preview.1.' }
+
 if (-not (Test-Path (Join-Path $root 'src\Snapline\Assets\Snapline.ico'))) {
     & (Join-Path $PSScriptRoot 'make-brand.ps1')
 }
 
 if ($Installer) { $Portable = $true }
-$outDir = if ($Portable) { Join-Path $dist 'portable' } else { Join-Path $dist 'win-x64' }
+$buildDir = if ($preview) { Join-Path $dist 'preview' } else { $dist }
+$outDir = if ($Portable) { Join-Path $buildDir 'portable' } else { Join-Path $buildDir 'win-x64' }
 $publishArgs = @('publish', $proj, '-c', 'Release', '-r', 'win-x64', '-o', $outDir,
     '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:DebugType=none',
     "-p:Version=$Version")
@@ -43,7 +47,12 @@ if ($Installer) {
     ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
     if (-not $iscc) { throw 'Inno Setup 6 not found.' }
 
-    & $iscc (Join-Path $root 'installer\snapline.iss') "/DVersion=$Version" "/DSource=$outDir" /Q
+    $product = (Get-Item -LiteralPath $builtExe).VersionInfo.ProductName
+    $expectedProduct = if ($preview) { 'Snapline Preview' } else { 'Snapline' }
+    if ($product -cne $expectedProduct) { throw "Expected $expectedProduct, found '$product'." }
+    $isccArgs = @((Join-Path $root 'installer\snapline.iss'), "/DVersion=$Version", "/DSource=$outDir", '/Q')
+    if ($preview) { $isccArgs += '/DPreview=1' }
+    & $iscc @isccArgs
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
     $setupName = "Snapline-$Version-win-x64-Setup.exe"

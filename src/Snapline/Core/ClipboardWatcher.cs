@@ -54,7 +54,7 @@ public sealed class ClipboardWatcher : IDisposable
         timer.Tick += (_, _) =>
         {
             timer.Stop();
-            if (Native.GetClipboardSequenceNumber() != seq) return; // already replaced
+            if (!Enabled || !_listening || Native.GetClipboardSequenceNumber() != seq) return;
             TryCatch();
         };
         timer.Start();

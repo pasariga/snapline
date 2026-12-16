@@ -45,6 +45,9 @@ struct Settings: Codable {
     nonisolated(unsafe) static var current: Settings = load()
 
     private static func load() -> Settings {
+        // The --snapshot path must not import names, paths, notes, language
+        // or appearance from a real profile while rendering synthetic art.
+        if readOnly { return Settings() }
         guard let data = try? Data(contentsOf: file),
               let settings = try? JSONDecoder().decode(Settings.self, from: data) else {
             guard !AppChannel.current.isPreview else { return Settings() }

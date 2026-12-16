@@ -46,3 +46,39 @@ dotnet publish src/Snapline/Snapline.csproj -c Release -r win-x64 --self-contain
 
 Use `dotnet publish` to regenerate the single-file lock: a separate restore on a
 non-Windows host can include the host RID. Do not label a preview as stable.
+
+## Isolated Preview channel
+
+Run `.\scripts\build.ps1 -Installer -Version 1.7.0-preview.1` on Windows.
+The exact `X.Y.Z-preview.N` format selects Preview. A plain build with the
+project's default version is **not** isolated. Do not repurpose or rename
+a stable build as Preview. Compile the installer via this script, not by hand.
+
+| Item | Windows Edition | Windows Preview |
+| --- | --- | --- |
+| Per-user install folder under Programs | Snapline Windows | Snapline Windows Preview |
+| Executable after Setup | Snapline.exe | SnaplinePreview.exe |
+| Folder under LocalAppData | Snapline Windows | Snapline Windows Preview |
+| Run entry / instance prefix | SnaplineWindows | SnaplineWindowsPreview |
+| Default global shortcut | Ctrl+Alt+Shift+T | Ctrl+Alt+Shift+P |
+| Clipboard image capture at first run | on | off (opt in via Settings) |
+
+Preview also has its own installer AppId, shortcuts and uninstall entry. The
+installer rejects a redirected destination. The Preview portable and installed
+copies share the **Preview** profile, but uninstall leaves that profile intact.
+The profile is not a sandbox: both editions see new files in the system
+screenshots folder and any additional folders you select. Use only one edition
+at a time. Do not point either inbox at the other edition's storage.
+Use a disposable Windows account for early manual trials.
+
+Test each compile-time channel from the repository root:
+
+```powershell
+dotnet run --project tests/WindowsChannel -c Release -- stable
+dotnet run --project tests/WindowsChannel -c Release -p:Version=1.7.0-preview.1 -- preview
+```
+
+On a clean hosted Windows runner only, after the Preview installer build,
+run `.\scripts\test-preview.ps1 -Version 1.7.0-preview.1` without a test profile
+override. This smoke test installs and removes the candidate; it does not
+certify upgrades, display quality or real user data.

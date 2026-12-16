@@ -80,7 +80,7 @@ public static class Shell
     // MARK: Start with Windows
 
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string RunName = "SnaplineWindows";
+    private const string RunName = ReleaseChannel.Instance;
     private static string StartupCommand => $"\"{ExePath()}\"";
 
     /// <summary>A Run entry left by the old name points at an exe that no longer exists; it becomes ours.</summary>

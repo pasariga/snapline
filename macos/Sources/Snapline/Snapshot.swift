@@ -7,11 +7,10 @@ import SwiftUI
 @MainActor
 enum Snapshot {
     static func run(output: String, images: [String]) -> Int32 {
+        // Set this before any AppKit or rendering path can initialize Settings.
+        Settings.readOnly = true
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
-
-        // A render never touches the settings file.
-        Settings.readOnly = true
         let line = Line(persist: false)
         line.layoutWidth = 1400
         for path in images {

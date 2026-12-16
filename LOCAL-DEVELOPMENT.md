@@ -40,9 +40,9 @@ appear under `dist/release/<version>`. The version is taken from
 GitHub Actions builds downloadable candidates with a read-only token. To
 prepare a release, use the artifacts for the selected commit, verify
 `SHA256SUMS.txt`, and create a draft with [the bilingual release notes](docs/RELEASE-NOTES.md).
-Do not publish while acceptance testing is pending. The installer and ordinary
-portable builds share settings with stable. Use a disposable Windows account;
-do not install a preview over a stable installation.
+Do not publish while acceptance testing is pending. Use a version such as
+`1.7.0-preview.1` to build an [isolated Preview](docs/WINDOWS-RUNTIME.md).
+A plain build without a Preview version still uses the stable identity.
 
 ## Isolated regression checks
 

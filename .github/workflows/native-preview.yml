@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 
 # Only the preview branch. Hosted logs are public. Do not use real screenshots.
-# A skipped job is NOT a pass. No release, signing identity, uploads or private samples.
+# A skipped job is NOT a pass. Only tested Windows and Linux candidates. No release, signing identity or private samples.
 jobs:
   windows:
     if: >-
@@ -83,6 +83,37 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $python -m ci.staging.check_docx "$env:RUNNER_TEMP/report-checks/report.docx"
 
+      - name: Check release identities and test the exact preview installer
+        shell: pwsh
+        run: |
+          dotnet run --project tests/WindowsChannel -c Release -- stable
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --project tests/WindowsChannel -c Release -p:Version=1.7.0-preview.1 -- preview
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\scripts\build.ps1 -Installer -Version 1.7.0-preview.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\scripts\test-preview.ps1 -Version 1.7.0-preview.1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $dir = 'dist/release/1.7.0-preview.1'
+          $expected = Get-Content -LiteralPath "$dir/SHA256SUMS.txt"
+          foreach ($kind in @('Setup', 'Portable')) {
+            $name = "Snapline-1.7.0-preview.1-win-x64-$kind.exe"
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath "$dir/$name").Hash
+            if ($expected -notcontains "$hash  $name") { throw "Changed after testing: $name" }
+          }
+          $expected
+      - name: Retain only the installer, portable executable and verified checksums
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: snapline-windows-tested
+          path: |
+            dist/release/1.7.0-preview.1/Snapline-1.7.0-preview.1-win-x64-Setup.exe
+            dist/release/1.7.0-preview.1/Snapline-1.7.0-preview.1-win-x64-Portable.exe
+            dist/release/1.7.0-preview.1/SHA256SUMS.txt
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
   macos:
     if: >-
       github.event_name == 'push' &&
@@ -117,6 +148,11 @@ jobs:
           bash scripts/preview-dmg.sh
           cd build
           shasum -a 256 -c Snapline-1.7.0-preview.1-macos-universal.dmg.sha256
+
+      - name: Render the packaged AppKit shelf using generated picture cards
+        working-directory: macos
+        shell: bash
+        run: bash scripts/test-app.sh 'build/Snapline Preview.app'
 
   linux:
     if: >-
