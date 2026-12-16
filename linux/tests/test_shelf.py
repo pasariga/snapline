@@ -72,6 +72,60 @@ class ShelfTests(unittest.TestCase):
     def copy(self, n):
         self.clip.setImage(G.QImage.fromData(fixture(n)))
 
+    def test_wayland_detection_prefers_qt_backend_and_accounts_for_xwayland(self):
+        for qpa, session, expected in (
+            ("wayland", "", True), ("wayland-egl", "x11", True),
+            ("xcb", " Wayland ", True), ("xcb", "x11", False),
+            ("xcb", "", False), ("offscreen", "wayland", False),
+        ):
+            with self.subTest(qpa=qpa, session=session):
+                self.assertEqual(shelf.is_wayland_session(qpa, session), expected)
+
+    def test_wayland_does_not_read_on_notifications_but_manual_paste_works(self):
+        # Real offscreen QClipboard and Qt controls; only the reported backend is
+        # substituted. This is not a desktop compositor acceptance test.
+        for backend, session in (("wayland", "x11"), ("xcb", "wayland")):
+            with self.subTest(backend=backend, session=session):
+                self.copy(57)
+                with patch.object(W.QApplication, "platformName", return_value=backend), \
+                        patch.dict(os.environ, XDG_SESSION_TYPE=session):
+                    editor = ui.open_editor([])
+                try:
+                    editor.shelf_button.click()
+                    rack = editor.shelf
+                    self.assertTrue(rack.isVisible())
+                    self.assertFalse(rack.watch.isEnabled())
+                    self.assertEqual(rack.watch.text(), shelf.t("Wayland: paste only", "Wayland：仅手动粘贴"))
+                    self.assertTrue(rack.paste.isEnabled())
+                    with patch.object(W.QMessageBox, "question") as question, \
+                            patch.object(shelf, "payload", wraps=shelf.payload) as read:
+                        rack.watch.click()
+                        rack.watch.setChecked(True)  # even programmatic toggle fails closed
+                        self.copy(58)
+                        self.app.processEvents()
+                        rack.changed()
+                        rack.changed_image()
+                        rack.receive_clipboard(False)
+                        question.assert_not_called()
+                        read.assert_not_called()
+                        self.assertFalse(rack.watching)
+                        self.assertFalse(rack.watch.isChecked())
+                        self.assertFalse(rack.timer.isActive())
+                        self.assertFalse(rack.pictures)
+                        rack.paste.click()
+                        end = time.monotonic() + 5
+                        while rack.busy and time.monotonic() < end:
+                            self.app.processEvents()
+                            time.sleep(.005)
+                        self.assertFalse(rack.busy)
+                        read.assert_called_once()
+                    self.assertEqual(len(rack.pictures), 1)
+                    self.assertFalse(editor.items)
+                    with Image.open(io.BytesIO(rack.pictures[0].png)) as image:
+                        self.assertEqual(image.getpixel((4, 4))[0], 58)
+                finally:
+                    editor.close()
+
     def test_private_by_default_and_stop_on_report(self):
         r = self.rack
         self.copy(1)

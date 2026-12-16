@@ -153,6 +153,16 @@ jobs:
         working-directory: macos
         shell: bash
         run: bash scripts/test-app.sh 'build/Snapline Preview.app'
+      - name: Retain only the checked developer DMG and checksum
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: snapline-macos-developer-tested
+          path: |
+            macos/build/Snapline-1.7.0-preview.1-macos-universal.dmg
+            macos/build/Snapline-1.7.0-preview.1-macos-universal.dmg.sha256
+          compression-level: 0
+          retention-days: 2
+          if-no-files-found: error
 
   linux:
     if: >-

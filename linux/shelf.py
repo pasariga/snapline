@@ -1,4 +1,5 @@
 """A session-only screenshot rack. Clipboard monitoring is explicitly opt-in."""
+import os
 from pathlib import Path
 import sys
 
@@ -19,6 +20,14 @@ BYTE_LIMIT = 32 * 1024 * 1024
 
 def t(en, zh):
     return zh if C.QLocale.system().name().startswith("zh") else en
+
+
+def is_wayland_session(qpa, session_type):
+    """Use the actual Qt backend; also gate XWayland when the session identifies it."""
+    backend = qpa.casefold()
+    return backend.startswith("wayland") or (
+        backend == "xcb" and session_type.strip().casefold() == "wayland"
+    )
 
 
 def eligible(mime, allow_file=False):
@@ -158,6 +167,9 @@ class Shelf(W.QWidget):
     def __init__(self, editor):
         super().__init__()
         self.editor = editor
+        self.manual_clipboard = is_wayland_session(
+            W.QApplication.platformName(), os.environ.get("XDG_SESSION_TYPE", "")
+        )
         self.pictures = []
         self.job = None
         self.dragging = False
@@ -181,6 +193,10 @@ class Shelf(W.QWidget):
         self.watch.setCheckable(True)
         self.watch.setStyleSheet("QPushButton:checked {background:#995324; color:white;}")
         self.watch.toggled.connect(self.toggle)
+        if self.manual_clipboard:
+            self.watch.setText(t("Wayland: paste only", "Wayland：仅手动粘贴"))
+            self.watch.setToolTip(self.manual_hint())
+            self.watch.setEnabled(False)
         self.paste = W.QPushButton(t("Paste image", "粘贴图片"))
         self.paste.setShortcut("Ctrl+V")
         self.paste.clicked.connect(self.paste_once)
@@ -236,8 +252,14 @@ class Shelf(W.QWidget):
         self.fold.setText(t("Fold", "收起"))
         self.update_counts()
         self.selection(-1)
-        self.status.setText(t("Drop one picture or paste it. Drag a card to an image-aware app.",
-                              "拖入一张图片或粘贴图片。可将卡片拖至支持接收图片的应用。"))
+        self.status.setText(self.manual_hint() if self.manual_clipboard else t(
+            "Drop one picture or paste it. Drag a card to an image-aware app.",
+            "拖入一张图片或粘贴图片。可将卡片拖至支持接收图片的应用。"))
+
+    @staticmethod
+    def manual_hint():
+        return t("On Wayland, use Paste image (Ctrl+V) or drop a picture. Automatic watching is off.",
+                 "在 Wayland 下，请按 Ctrl+V 粘贴图片，或拖入图片。不自动监听剪贴板。")
 
     @property
     def busy(self):
@@ -304,6 +326,13 @@ class Shelf(W.QWidget):
             self.update_counts()
 
     def toggle(self, enabled):
+        # The core Wayland protocol can re-offer an existing image on focus.
+        # Such an offer is not evidence of a new copy after consent.
+        if self.manual_clipboard:
+            blocked = self.watch.blockSignals(True)
+            self.watch.setChecked(False)
+            self.watch.blockSignals(blocked)
+            return
         clipboard = W.QApplication.clipboard()
         if enabled:
             before = self.session
@@ -365,6 +394,8 @@ class Shelf(W.QWidget):
             self.receive_clipboard(True)
 
     def receive_clipboard(self, manual):
+        if not manual and (self.manual_clipboard or not self.watching):
+            return
         generation = self.session
         self.reading = True
         try:
