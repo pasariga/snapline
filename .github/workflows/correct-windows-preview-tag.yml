@@ -1,0 +1,37 @@
+name: Correct the new Windows preview source tag
+"on":
+  push:
+    branches: [repair/windows-preview-tag-20261216]
+permissions:
+  contents: read
+jobs:
+  align-new-tag:
+    if: >-
+      github.repository == 'pasariga/snapline' &&
+      github.event.repository.id == 1430941149 &&
+      github.ref == 'refs/heads/repair/windows-preview-tag-20261216' &&
+      github.event.after == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Correct only the new preview tag with an exact old-value lease
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref=refs/tags/v1.7.0-windows.preview.1
+          old=6838745a0b5728038840f4a4fe9ff3baad701e90
+          target=9ab782145b310f9cfd5654c49d8c7bd4390e9d54
+          git init -q "$RUNNER_TEMP/preview-ref"
+          cd "$RUNNER_TEMP/preview-ref"
+          git remote add origin https://github.com/pasariga/snapline.git
+          git fetch --no-tags --depth=1 origin "$target"
+          actual="$(git ls-remote origin "$ref" | cut -f1)"
+          if [ "$actual" = "$target" ]; then exit 0; fi
+          [ "$actual" = "$old" ]
+          git config --local credential.https://github.com.helper '!gh auth git-credential'
+          git push --force-with-lease="$ref:$old" origin "$target:$ref"
+          [ "$(git ls-remote origin "$ref" | cut -f1)" = "$target" ]
