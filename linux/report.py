@@ -89,6 +89,11 @@ def decode_picture(data):
             clean.paste(rgba, mask=rgba.getchannel("A"))
         else:
             clean.paste(original.convert("RGB"))
+    return prepare_picture(clean)
+
+
+def prepare_picture(clean):
+    """Create an immutable snapshot from an owned, metadata-free RGB raster."""
     png = as_png(clean)
     w, h = clean.size
     clean.thumbnail((800, 480), Image.Resampling.LANCZOS)

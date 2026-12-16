@@ -34,10 +34,8 @@ struct Settings: Codable {
 
     // MARK: Storage
 
-    static let folder: URL = {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("Snapline", isDirectory: true)
-    }()
+    static let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+    static let folder = AppChannel.current.storage(in: support)
 
     private static let file = folder.appendingPathComponent("settings.json")
 
@@ -49,6 +47,7 @@ struct Settings: Codable {
     private static func load() -> Settings {
         guard let data = try? Data(contentsOf: file),
               let settings = try? JSONDecoder().decode(Settings.self, from: data) else {
+            guard !AppChannel.current.isPreview else { return Settings() }
             // The first version kept a few things in UserDefaults.
             var s = Settings()
             s.pegged = UserDefaults.standard.stringArray(forKey: "pegged") ?? []

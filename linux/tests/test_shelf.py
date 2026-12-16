@@ -194,6 +194,26 @@ class ShelfTests(unittest.TestCase):
         self.assertNotIn(b"do-not-include", bytes(data.data("image/png")))
         self.assertEqual(bytes(data.data("image/png")), card.png)
 
+    def test_native_pixel_formats_keep_channel_order_and_flatten_hidden_pixels(self):
+        for fmt in (G.QImage.Format_RGB32, G.QImage.Format_RGB888, G.QImage.Format_RGBA8888,
+                    G.QImage.Format_ARGB32_Premultiplied):
+            image = G.QImage(17, 11, fmt)  # include padded rows
+            image.fill(G.QColor(33, 97, 193))
+            image.setText("Creator", "do-not-include")
+            if image.hasAlphaChannel():
+                image.setPixelColor(16, 10, G.QColor(4, 6, 10, 0))
+                image.setPixelColor(15, 10, G.QColor(255, 0, 0, 128))
+            pic = shelf.normalize(image)
+            self.assertNotIn(b"do-not-include", pic.png)
+            with Image.open(io.BytesIO(pic.png)) as actual:
+                self.assertEqual(actual.getpixel((4, 9)), (33, 97, 193))
+                if image.hasAlphaChannel():
+                    self.assertEqual(actual.getpixel((16, 10)), (255, 255, 255))
+                    self.assertEqual(actual.getpixel((15, 10)), (255, 127, 127))
+        with patch.object(shelf, "MAX_PIXELS", 100):
+            with self.assertRaises(ValueError):
+                shelf.normalize(image)
+
     def test_copy_only_drop_and_failed_decode(self):
         e, r = self.editor, self.rack
         mime = C.QMimeData()

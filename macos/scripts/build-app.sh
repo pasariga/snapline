@@ -5,8 +5,25 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CONFIG="${1:-release}"
-APP="build/Snapline.app"
-VERSION="${VERSION:-1.6.1}"
+# Preview builds must never use the installed stable app's identity or profile.
+# Set SNAPLINE_PREVIEW=0 explicitly only when building the stable app.
+case "${SNAPLINE_PREVIEW:-1}" in
+  1)
+    NAME="Snapline Preview"
+    BUNDLE_ID=app.snapline.Snapline.preview
+    VERSION="${VERSION:-1.7.0}"
+    ;;
+  0)
+    NAME=Snapline
+    BUNDLE_ID=app.snapline.Snapline
+    VERSION="${VERSION:-1.6.1}"
+    ;;
+  *) echo "Expected SNAPLINE_PREVIEW=0 or 1" >&2; exit 2 ;;
+esac
+if ! [[ "$VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]; then
+  echo 'VERSION must be a numeric x.y.z' >&2; exit 2
+fi
+APP="build/$NAME.app"
 
 # Builds one architecture and prints the binary's path.
 # The Command Line Tools for macOS 27 ship an SDK whose SwiftUI needs a macro
@@ -27,6 +44,7 @@ build_arch() {
 # A universal binary, so it runs on Apple silicon and on Intel Macs, from
 # macOS 14 Sonoma onwards.
 OUT="$(mktemp -d)"
+trap 'rm -rf "$OUT"' EXIT
 build_arch arm64
 build_arch x86_64
 lipo -create "$OUT/Snapline-arm64" "$OUT/Snapline-x86_64" -output "$OUT/Snapline"
@@ -37,7 +55,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Snapline"
 
 # Icon: the designed mark on its tile, from design/.
-WORK="$(mktemp -d)"
+WORK="$OUT/art"
 ICONSET="$WORK/Snapline.iconset"
 mkdir -p "$ICONSET"
 SRC="../design/mark-tile-1024.png"
@@ -69,9 +87,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleName</key><string>Snapline</string>
-  <key>CFBundleDisplayName</key><string>Snapline</string>
-  <key>CFBundleIdentifier</key><string>app.snapline.Snapline</string>
+  <key>CFBundleName</key><string>${NAME}</string>
+  <key>CFBundleDisplayName</key><string>${NAME}</string>
+  <key>CFBundleIdentifier</key><string>${BUNDLE_ID}</string>
   <key>CFBundleExecutable</key><string>Snapline</string>
   <key>CFBundleIconFile</key><string>Snapline</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -87,6 +105,17 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 </dict>
 </plist>
 PLIST
+
+plutil -lint "$APP/Contents/Info.plist"
+lipo "$APP/Contents/MacOS/Snapline" -verify_arch arm64 x86_64
+if [[ "$BUNDLE_ID" = app.snapline.Snapline.preview ]]; then
+  # An ad hoc signature is for local testing only. Never query the keychain,
+  # use a Developer ID, notarize or register the preview at login here.
+  codesign --force --sign - "$APP"
+  codesign --verify --strict "$APP"
+  echo "Built $APP (ad hoc, not notarized)"
+  exit 0
+fi
 
 # Sign with a Developer ID when one is in the keychain (or SIGN_IDENTITY is
 # set), with the hardened runtime and a secure timestamp that notarization

@@ -20,7 +20,7 @@ final class ReportWindow: NSObject, NSWindowDelegate, ObservableObject {
                          styleMask: [.titled, .resizable, .closable], backing: .buffered, defer: false)
         w.isReleasedWhenClosed = false
         w.isRestorable = false
-        w.title = "Snapline · \(L("Picture report"))"
+        w.title = "\(AppChannel.current.displayName) · \(L("Picture report"))"
         w.delegate = owner
         w.contentViewController = NSHostingController(rootView: ReportComposer(line: line, owner: owner))
         owner.window = w
@@ -182,6 +182,10 @@ private struct ReportComposer: View {
         panel.resolvesAliases = false
         guard panel.runModal() == .OK else { return }
         let urls = panel.urls
+        guard !urls.contains(where: { AppChannel.current.blocksStableStorage($0, in: Settings.support) }) else {
+            failure = L("No files added. Choose local stills outside Snapline storage, up to 24 MP and 32 MiB each.")
+            return
+        }
         let before = draft
         let storage = Settings.folder
         owner.busy = true
@@ -220,6 +224,10 @@ private struct ReportComposer: View {
         panel.allowedContentTypes = [UTType(filenameExtension: format.rawValue) ?? .data]
         panel.message = L("Choose a new name in a local folder outside Snapline storage.")
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard !AppChannel.current.blocksStableStorage(url.deletingLastPathComponent(), in: Settings.support) else {
+            failure = L("Not saved. Try a new name in a local, unlinked folder outside Snapline.")
+            return
+        }
         let snapshot = draft
         let folder = Settings.folder
         let rtl = Localization.isRTL

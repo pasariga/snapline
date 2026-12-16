@@ -24,20 +24,17 @@ enum Inbox {
     private static let offeredKey = "inboxOffered"
     private static let savedKey = "inboxSavedSettings"
 
-    static let folder: URL = {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("Snapline/Screenshots", isDirectory: true)
-    }()
+    static let folder = Settings.folder.appendingPathComponent("Screenshots", isDirectory: true)
 
     /// The user's choice, kept across launches.
     static var isEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: enabledKey) }
-        set { UserDefaults.standard.set(newValue, forKey: enabledKey) }
+        get { !AppChannel.current.isPreview && UserDefaults.standard.bool(forKey: enabledKey) }
+        set { if !AppChannel.current.isPreview { UserDefaults.standard.set(newValue, forKey: enabledKey) } }
     }
 
     /// Whether we already asked, so the offer appears only once.
     static var wasOffered: Bool {
-        get { UserDefaults.standard.bool(forKey: offeredKey) }
+        get { AppChannel.current.isPreview || UserDefaults.standard.bool(forKey: offeredKey) }
         set { UserDefaults.standard.set(newValue, forKey: offeredKey) }
     }
 
@@ -52,6 +49,7 @@ enum Inbox {
     private static var hasSaved: Bool { UserDefaults.standard.dictionary(forKey: savedKey) != nil }
 
     static func apply() {
+        guard !AppChannel.current.isPreview else { return }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // The user's values are saved once, the first time, and never replaced
         // by our own: a crash that left them applied must not lose the originals.
@@ -72,7 +70,7 @@ enum Inbox {
     /// if it still points at our folder (a location the user changed meanwhile
     /// is theirs to keep), the thumbnail always, since only we turn it off.
     static func restore() {
-        guard hasSaved else { return }
+        guard !AppChannel.current.isPreview, hasSaved else { return }
         let saved = UserDefaults.standard.dictionary(forKey: savedKey) ?? [:]
         if isApplied {
             set(locationKey, saved["location"])
@@ -85,7 +83,7 @@ enum Inbox {
     /// At launch: a snapshot left over from a run that never got to restore
     /// (a crash, a force quit) is put back first, so the mode starts clean.
     static func recoverIfNeeded() {
-        if hasSaved { restore() }
+        if !AppChannel.current.isPreview && hasSaved { restore() }
     }
 
     /// Writes through cfprefsd, so the screenshot service sees it at once.

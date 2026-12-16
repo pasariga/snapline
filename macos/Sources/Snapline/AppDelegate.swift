@@ -62,7 +62,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         startWatcher()
         startClipboardWatcher()
 
-        hotKey = HotKey(keyCode: kVK_ANSI_T, modifiers: controlKey | optionKey) { [weak self] in
+        let modifiers: Int = controlKey | optionKey | (AppChannel.current.isPreview ? shiftKey : 0)
+        hotKey = HotKey(keyCode: kVK_ANSI_T, modifiers: modifiers) { [weak self] in
             self?.toggle()
         }
 
@@ -133,6 +134,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        clipboard?.enabled = false
         if Inbox.isEnabled { Inbox.restore() }
     }
 
@@ -144,7 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.placeOnScreen(panel.screen)
         line.look += 1
         // Rebuild the status item title, in case the language changed.
-        statusItem.button?.toolTip = "Snapline"
+        statusItem.button?.toolTip = AppChannel.current.displayName
     }
 
     private func applyAppearance() {
@@ -155,10 +157,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    nonisolated static var launchesAtLogin: Bool { SMAppService.mainApp.status == .enabled }
+    nonisolated static var launchesAtLogin: Bool {
+        !AppChannel.current.isPreview && SMAppService.mainApp.status == .enabled
+    }
 
     static func setLaunchesAtLogin(_ on: Bool) {
-        guard on != launchesAtLogin else { return }
+        guard !AppChannel.current.isPreview, on != launchesAtLogin else { return }
         do {
             if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
         } catch {
@@ -203,10 +207,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             })
         clipboard.enabled = Settings.current.catchClipboard
-        clipboard.start()
     }
 
     private func setInbox(_ on: Bool) {
+        guard !AppChannel.current.isPreview else { return }
         Inbox.isEnabled = on
         if on { Inbox.apply() } else { Inbox.restore() }
         startWatcher()
@@ -525,7 +529,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let image = Self.statusImage()
         statusItem.button?.image = image
-        statusItem.button?.toolTip = "Snapline"
+        statusItem.button?.toolTip = AppChannel.current.displayName
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
@@ -581,7 +585,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self?.toggle()
         }
         toggleItem.keyEquivalent = "t"
-        toggleItem.keyEquivalentModifierMask = [.control, .option]
+        toggleItem.keyEquivalentModifierMask = AppChannel.current.isPreview ? [.control, .option, .shift] : [.control, .option]
         menu.addItem(toggleItem)
 
         menu.addItem(ClosureMenuItem(L("Create picture report…")) { [weak self] in
@@ -598,12 +602,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
 
-        let inbox = ClosureMenuItem(L("Handle screenshots")) { [weak self] in
-            self?.setInbox(!Inbox.isEnabled)
+        if !AppChannel.current.isPreview {
+            let inbox = ClosureMenuItem(L("Handle screenshots")) { [weak self] in
+                self?.setInbox(!Inbox.isEnabled)
+            }
+            inbox.state = Inbox.isEnabled ? .on : .off
+            inbox.toolTip = L("Screenshots hang instantly and skip the Desktop")
+            menu.addItem(inbox)
         }
-        inbox.state = Inbox.isEnabled ? .on : .off
-        inbox.toolTip = L("Screenshots hang instantly and skip the Desktop")
-        menu.addItem(inbox)
 
         let clip = ClosureMenuItem(L("Catch clipboard captures")) { [weak self] in
             Settings.current.catchClipboard.toggle()

@@ -13,7 +13,7 @@ enum SettingsWindow {
     static func show() {
         if let w = window { w.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true); return }
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 560), styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        w.title = "Snapline · \(L("Settings"))"
+        w.title = "\(AppChannel.current.displayName) · \(L("Settings"))"
         w.isReleasedWhenClosed = false
         w.contentViewController = NSHostingController(rootView: SettingsView())
         w.center()
@@ -33,7 +33,7 @@ enum SettingsWindow {
     /// After a language change the page is rebuilt in place.
     static func rebuild() {
         guard let w = window else { return }
-        w.title = "Snapline · \(L("Settings"))"
+        w.title = "\(AppChannel.current.displayName) · \(L("Settings"))"
         w.contentViewController = NSHostingController(rootView: SettingsView())
     }
 }
@@ -47,7 +47,7 @@ struct SettingsView: View {
             Section {
                 HStack(spacing: 10) {
                     if let mark = Brand.mark { Image(nsImage: mark).resizable().frame(width: 34, height: 34) }
-                    Text("Snapline").font(.system(size: 24, weight: .heavy))
+                    Text(AppChannel.current.displayName).font(.system(size: 24, weight: .heavy))
                 }
                 .padding(.bottom, 4)
             }
@@ -80,9 +80,11 @@ struct SettingsView: View {
             }
             Section(L("Captures")) {
                 Toggle(L("Catch clipboard captures"), isOn: $s.catchClipboard)
-                Toggle(L("Handle screenshots"), isOn: Binding(get: { Inbox.isEnabled }, set: { on in
-                    NotificationCenter.default.post(name: .snaplineInboxToggle, object: on)
-                }))
+                if !AppChannel.current.isPreview {
+                    Toggle(L("Handle screenshots"), isOn: Binding(get: { Inbox.isEnabled }, set: { on in
+                        NotificationCenter.default.post(name: .snaplineInboxToggle, object: on)
+                    }))
+                }
                 HStack {
                     Text(L("Caught captures are saved to"))
                     Spacer()
@@ -91,8 +93,10 @@ struct SettingsView: View {
             }
             Section(L("General")) {
                 Toggle(L("Sounds"), isOn: $s.soundOn)
-                Toggle(L("Open at login"), isOn: $startsAtLogin)
-                    .onChange(of: startsAtLogin) { _, on in AppDelegate.setLaunchesAtLogin(on) }
+                if !AppChannel.current.isPreview {
+                    Toggle(L("Open at login"), isOn: $startsAtLogin)
+                        .onChange(of: startsAtLogin) { _, on in AppDelegate.setLaunchesAtLogin(on) }
+                }
             }
             Text(String(format: L("Changes apply right away. Everything lives in %@."), Settings.folder.path))
                 .font(.caption).foregroundStyle(.secondary)

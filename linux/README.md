@@ -44,10 +44,11 @@ From the repository root, using the same Python environment:
 ```sh
 QT_QPA_PLATFORM=offscreen python -m unittest discover -s linux/tests -v
 python linux/tests/demo.py /tmp/snapline-example-new-folder
+python linux/tests/shelf_demo.py /tmp/snapline-shelf-new-folder
 python linux/tests/benchmark.py
 ```
 
-Use a fresh output directory. The demo drives the actual Qt entry point with three generated pictures, reorders them, types captions, renders a PNG of the app and exports a DOCX. It supplies the destination instead of opening an interactive save dialog. No real user images are used. To check manually, start the app with the generated PNGs, verify the order, cancel Save, retry with an existing document (must remain unchanged), then export to a new file. Open it in your office suite and check the original files are unmodified.
+Use a fresh output directory for each. The shelf demo starts the normal no-arguments app, pastes three generated pictures into the isolated Qt offscreen clipboard, selects just two, renders light and dark screenshots, and checks the embedded pixels and editable captions in the exported document. The original report demo drives the actual Qt entry point with three generated pictures, reorders them, types captions, renders a PNG of the app and exports a DOCX. It supplies the destination instead of opening an interactive save dialog. No real user images are used. To check manually, start the app with the generated PNGs, verify the order, cancel Save, retry with an existing document (must remain unchanged), then export to a new file. Open it in your office suite and check the original files are unmodified.
 
 The optional benchmark imports 32 generated 1080p screens, measures 20 alternating Qt button moves plus event processing and saves a report. Run a fresh process per revision. This is offscreen handler timing, not display latency or a frame-rate claim. Peak RSS includes fixture generation.
 

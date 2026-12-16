@@ -3,6 +3,9 @@
 # Usage: scripts/make-dmg.sh   (VERSION=x.y.z to name the files)
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if [[ "${SNAPLINE_PREVIEW:-1}" != 0 ]]; then
+  exec bash scripts/preview-dmg.sh
+fi
 bash scripts/build-app.sh release
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' build/Snapline.app/Contents/Info.plist)"
 rm -f "build/Snapline-$VERSION-mac.zip" "build/Snapline-$VERSION.dmg"

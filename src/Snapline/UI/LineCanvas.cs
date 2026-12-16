@@ -34,6 +34,15 @@ public sealed class LineCanvas : Canvas
     private double _width;
     private (double width,Color color,bool bows)? _ropeKey;
     private readonly Button _clearButton;
+    private (string Rope, string Peg, string Ornament, bool Bows, bool Arrange, string Language, bool Dark, bool Contrast) _appearance;
+
+    private static (string, string, string, bool, bool, string, bool, bool) Appearance()
+    {
+        var settings = Settings.Current;
+        return (settings.RopeColor, settings.PegStyle, settings.Ornament, settings.Bows,
+            settings.AutoArrange, Strings.Language, Theme.AppsDark, SystemParameters.HighContrast);
+    }
+
     private bool _nativeSliding;
     internal Func<bool,double,bool>? SlideRenderer;
     internal int SceneVersion {get;private set;}
@@ -41,6 +50,7 @@ public sealed class LineCanvas : Canvas
     public LineCanvas(Line line)
     {
         _line = line;
+        _appearance = Appearance();
         Background = Brushes.Transparent;
         ClipToBounds = false;
         Height = Layout.PanelHeight;
@@ -111,11 +121,15 @@ public sealed class LineCanvas : Canvas
         _tag = BuildTag();
         Children.Add(_tag);
         SetZIndex(_tag, 2);
-        _clearButton=new Button {FlowDirection=Strings.Flow,Content=Strings.ClearAll,FontSize=11,Padding=new Thickness(9,3,9,3),
-            Background=Theme.Freeze(new SolidColorBrush(Theme.HintFill)),Foreground=Theme.Freeze(new SolidColorBrush(Theme.Primary)),
-            Cursor=System.Windows.Input.Cursors.Hand,ToolTip=Strings.ClearConfirm};
-        _clearButton.Click+=(_,e)=>{e.Handled=true;ClearRequested?.Invoke();};
-        Children.Add(_clearButton);SetZIndex(_clearButton,100);
+        _clearButton = new Button
+        {
+            FontSize = 12, Padding = new Thickness(12, 5, 12, 5), MinWidth = 62,
+            Cursor = System.Windows.Input.Cursors.Hand,
+        };
+        PaintClearButton();
+        _clearButton.Click += (_, e) => { e.Handled = true; ClearRequested?.Invoke(); };
+        Children.Add(_clearButton);
+        SetZIndex(_clearButton, 100);
         LostMouseCapture += (_, _) => { if (_ropeDrag) { _ropeDrag = false; RopeDragEnded?.Invoke(); } };
         SizeChanged += (_, _) => Relayout(snap: true);
         Sync();
@@ -131,8 +145,30 @@ public sealed class LineCanvas : Canvas
         _ropeHighlight.Opacity = 0.7;
     }
 
+    private void PaintClearButton()
+    {
+        _clearButton.Content = Strings.ClearAll;
+        _clearButton.ToolTip = Strings.ClearConfirm;
+        _clearButton.FlowDirection = Strings.Flow;
+        if (SystemParameters.HighContrast)
+        {
+            _clearButton.ClearValue(StyleProperty);
+            _clearButton.ClearValue(Control.BackgroundProperty);
+            _clearButton.ClearValue(Control.ForegroundProperty);
+            return;
+        }
+        _clearButton.SetResourceReference(StyleProperty, "ShelfAction");
+        _clearButton.Background = Theme.Freeze(new SolidColorBrush(Theme.HintFill));
+        _clearButton.Foreground = Theme.Freeze(new SolidColorBrush(Theme.Primary));
+    }
+
     private void Repaint()
     {
+        // Settings not related to the shelf (such as sounds or watched folders)
+        // must not replay the arrival animation and rebuild every thumbnail.
+        var next = Appearance();
+        if (next == _appearance) return;
+        _appearance = next;
         SceneVersion++;
         PaintRope();
         if (_width > 0) DrawRope();
@@ -142,11 +178,7 @@ public sealed class LineCanvas : Canvas
         _hint.ToolTip = Strings.NewCaptureTip;
         _hint.FlowDirection = Strings.Flow;
         _tag.ToolTip = Strings.Menu;
-        _clearButton.Content = Strings.ClearAll;
-        _clearButton.ToolTip = Strings.ClearConfirm;
-        _clearButton.FlowDirection = Strings.Flow;
-        _clearButton.Background = Theme.Freeze(new SolidColorBrush(Theme.HintFill));
-        _clearButton.Foreground = Theme.Freeze(new SolidColorBrush(Theme.Primary));
+        PaintClearButton();
         // Cards are rebuilt with the new colours.
         foreach (var c in _cards.ToList()) Children.Remove(c);
         _cards.Clear();
@@ -251,9 +283,10 @@ public sealed class LineCanvas : Canvas
         SetTop(_tag, Layout.RopeY(tagX, _width) - Layout.PinAbove * 0.75);
         SetLeft(_hint, mid - _hint.DesiredSize.Width / 2);
         SetTop(_hint, Layout.RopeY(mid, _width) + 34 - _hint.DesiredSize.Height / 2);
-        _clearButton.Measure(new Size(double.PositiveInfinity,double.PositiveInfinity));
-        SetLeft(_clearButton,Math.Max(0,_width-165));
-        SetTop(_clearButton,Layout.RopeY(Math.Max(0,_width-125),_width)+12);
+        _clearButton.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        double clearX = Math.Max(0, _width - 65 - _clearButton.DesiredSize.Width);
+        SetLeft(_clearButton, clearX);
+        SetTop(_clearButton, Layout.RopeY(clearX + _clearButton.DesiredSize.Width / 2, _width) + 12);
     }
 
     /// <summary>The nearest place to the middle of the line with room for a card, remembered on the photo.</summary>

@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
+using System.Xml.Linq;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
@@ -31,7 +33,12 @@ internal static class BehaviorTests
     {
         try
         {
-            if (_mode == "report") { CheckLocaleChoices(); CheckReportPixels(); }
+            if (_mode == "report")
+            {
+                CheckLocaleChoices();
+                CheckReportPixels();
+                await CheckFrozenReport();
+            }
             else if (_mode == "selftest") await SelfTest();
             else if (_mode == "clear-dialog") await ClearDialogTest();
             else await PanelBench();
@@ -117,6 +124,14 @@ internal static class BehaviorTests
     // Use the same normalizer and PNG decoder as the production review path, never the clipboard.
     private static void CheckReportPixels()
     {
+        Check("ornaments disabled by default", HangingOrnament.Create(new Settings().Ornament) == null);
+        foreach (var style in new[] { "postcard", "chime" })
+        {
+            var first = HangingOrnament.Create(style)!;
+            var second = HangingOrnament.Create(style)!;
+            Check($"{style} reuses artwork without intercepting clicks",
+                !first.IsHitTestVisible && first.Source.IsFrozen && ReferenceEquals(first.Source, second.Source));
+        }
         static BitmapSource Fixture(PixelFormat format, byte[] bytes, BitmapPalette? palette = null)
             => BitmapSource.Create(3, 1, 96, 96, format, palette, bytes, bytes.Length);
         static byte[] Pixels(BitmapSource image)
@@ -140,6 +155,61 @@ internal static class BehaviorTests
             Check($"{image.Format} export is opaque and free of hidden RGB",
                 Pixels(png.Frames.Single()).SequenceEqual(expected));
             Check($"{image.Format} preview matches export", Pixels(preview).SequenceEqual(expected));
+        }
+    }
+
+    // Exercise the background file decoder with multiple transfer blocks and a final partial block.
+    // Remove the input before exporting: both the reviewed preview and DOCX must be self-contained.
+    private static async Task CheckFrozenReport()
+    {
+        var folder = Directory.CreateTempSubdirectory("snapline-report-test-");
+        var source = Path.Combine(folder.FullName, "sample.png");
+        var report = Path.Combine(folder.FullName, "steps.docx");
+        try
+        {
+            const int width = 1024, height = 579, stride = width * 4;
+            var pixels = new byte[stride * height];
+            for (int y = 0; y < height; ++y)
+                for (int x = 0; x < width; ++x)
+                {
+                    int i = y * stride + 4 * x;
+                    pixels[i] = (byte)(x % 251);
+                    pixels[i + 1] = (byte)(y % 253);
+                    pixels[i + 2] = (byte)(y / 256);
+                    pixels[i + 3] = (byte)(x % 2 == 0 ? 0 : 255);
+                }
+            Thumbnails.SavePng(BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, stride), source);
+            var snapshot = await Task.Run(() => ReportWindow.SnapshotPixels(source, CaptureReport.MaxBytes));
+            File.Delete(source);
+            Check("selected preview crosses threads without retaining the source file",
+                snapshot.Preview.IsFrozen && snapshot.Preview.PixelWidth == 360);
+            var draft = new ReportStoryboard([null, new ReportImage(Guid.NewGuid(), snapshot.Bytes, "")]);
+            draft.SetCaption("步骤 & <验证>");
+            CaptureReport.SaveNew(report, "预览", [draft.Current], false);
+            using var docx = ZipFile.OpenRead(report);
+            using var xml = docx.GetEntry("word/document.xml")!.Open();
+            XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+            var labels = XDocument.Load(xml).Descendants(w + "t").Select(t => t.Value);
+            Check("edited Chinese caption survives DOCX export", labels.SequenceEqual(["预览", "001   步骤 & <验证>"]));
+
+            using var image = docx.GetEntry("word/media/step-001.png")!.Open();
+            using var data = new MemoryStream();
+            image.CopyTo(data);
+            data.Position = 0;
+            var png = new PngBitmapDecoder(data, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
+            var frame = png.Frames.Single();
+            var actual = new byte[pixels.Length];
+            new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0).CopyPixels(actual, stride, 0);
+            for (int i = 0; i < pixels.Length; i += 8)
+                Array.Fill(pixels, (byte)255, i, 4);
+            Check("all transparent and opaque rows match the full-size frozen report",
+                frame.PixelWidth == width && frame.PixelHeight == height && actual.SequenceEqual(pixels));
+        }
+        finally
+        {
+            File.Delete(source);
+            File.Delete(report);
+            folder.Delete();
         }
     }
 

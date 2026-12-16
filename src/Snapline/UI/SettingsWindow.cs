@@ -131,6 +131,11 @@ public sealed class SettingsWindow : Window
         pegs.SelectionChanged += (_, _) => { if (pegs.SelectedIndex >= 0) { s.PegStyle = Pegs.Styles[pegs.SelectedIndex]; Changed(); } };
         stack.Children.Add(Row(Strings.PegStyle, pegs));
 
+        var decorations = Choice(new[] { ("none", Strings.NoDecoration), ("postcard", Strings.Postcard),
+            ("chime", Strings.WindChime) }, s.Ornament, v => s.Ornament = v);
+        decorations.IsEnabled = !SystemParameters.HighContrast;
+        stack.Children.Add(Row(Strings.Decoration, decorations));
+
         stack.Children.Add(Check(Strings.Bows, null, s.Bows, v => s.Bows = v));
         stack.Children.Add(Check(Strings.AutoArrange, Strings.AutoArrangeTip, s.AutoArrange, v => s.AutoArrange = v));
 

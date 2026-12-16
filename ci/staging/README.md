@@ -2,7 +2,7 @@
 
 The [workflow](../../.github/workflows/native-preview.yml) only accepts pushes to
 `preview/three-platform-20261216` in the public upstream. It requires the Windows report and storyboard,
-the Mac report and the Linux Qt editor to be present together. No signing,
+the Mac report and the Linux Qt editor to be present together. No signing keys,
 third-party uploads, shared cache or deliverable artifacts. Only the checkout
 and setup actions use the read-only repository token where needed; checkout does
 not persist credentials. Hosted logs and checked-in files would be **public**:
@@ -13,7 +13,11 @@ only reviewable source and generated synthetic fixtures belong here.
   [.NET runtime support](https://dotnet.microsoft.com/en-us/platform/support/policy/dotnet-core).
   Revisit the SDK, lock file and production packaging before a public release.
 - macOS: compile the AppKit target for Apple Silicon and Intel and run the DOCX/HTML checks, including
-  the Mac-specific pixel conversion. No screenshot permissions or signing.
+  the Mac-specific pixel conversion. Build an isolated, ad hoc preview and
+  verify its DMG, signatures, notices, embedded architectures and checksums.
+  No signing identity, credentials, notarization, upload or real screen capture.
+  For a disposable macOS checkout: `cd macos && bash scripts/preview-dmg.sh`.
+  Ad hoc builds do not establish Gatekeeper acceptance or distribution readiness.
 - Linux: run Qt in offscreen mode. Zero tests or any skipped test fail this job.
   Use CPython 3.12 on Ubuntu 24.04 x64 with the Linux project's hashed wheels.
   Check the system-runtime deb with a disposable Debian 13 install. Launch

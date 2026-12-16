@@ -1,5 +1,8 @@
 """A session-only screenshot rack. Clipboard monitoring is explicitly opt-in."""
 from pathlib import Path
+import sys
+
+from PIL import Image
 
 try:
     from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
@@ -8,7 +11,7 @@ except ModuleNotFoundError as exc:
         raise
     from PySide2 import QtCore as C, QtGui as G, QtWidgets as W
 
-from report import MAX_PIXELS, MAX_SIDE, MAX_TOTAL, decode_picture, read_picture
+from report import MAX_PIXELS, MAX_SIDE, MAX_TOTAL, decode_picture, prepare_picture, read_picture
 
 CAPACITY = 8
 BYTE_LIMIT = 32 * 1024 * 1024
@@ -59,10 +62,27 @@ def normalize(source):
     if isinstance(source, Path):
         return read_picture(source)
     if isinstance(source, G.QImage):
-        buf = C.QBuffer()
-        if not buf.open(C.QIODevice.WriteOnly) or not source.save(buf, "PNG"):
-            raise ValueError("Image conversion failed")
-        source = bytes(buf.data())
+        # Native clipboard pixels were already decoded by Qt. Avoid a redundant
+        # full-size PNG encode/decode. Keep the QImage alive until the RGB copy
+        # is complete. RGBA8888 is byte-ordered, including on big-endian hosts.
+        if (source.isNull() or max(source.width(), source.height()) > MAX_SIDE
+                or source.width() * source.height() > MAX_PIXELS
+                or source.sizeInBytes() > MAX_TOTAL):
+            raise ValueError("Invalid clipboard raster")
+        if source.format() == G.QImage.Format_RGB32 and sys.byteorder == "little":
+            clean = Image.frombytes("RGB", (source.width(), source.height()), source.constBits(),
+                                    "raw", "BGRX", source.bytesPerLine(), 1)
+            return prepare_picture(clean)
+        rgba = source.convertToFormat(G.QImage.Format_RGBA8888)
+        with Image.frombuffer("RGBA", (rgba.width(), rgba.height()), rgba.constBits(),
+                              "raw", "RGBA", rgba.bytesPerLine(), 1) as view:
+            if source.hasAlphaChannel():
+                clean = Image.new("RGB", view.size, "white")
+                clean.paste(view, mask=view)
+            else:
+                clean = view.convert("RGB")
+        del rgba
+        return prepare_picture(clean)
     return decode_picture(source)
 
 

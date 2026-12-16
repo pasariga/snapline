@@ -37,7 +37,8 @@ final class ScreenshotWatcher {
         if let raw, !raw.isEmpty {
             let url = URL(fileURLWithPath: (raw as NSString).expandingTildeInPath, isDirectory: true)
             var isDir: ObjCBool = false
-            if fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue { return url }
+            if !AppChannel.current.blocksStableStorage(url, in: Settings.support),
+               fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue { return url }
         }
         return fm.homeDirectoryForCurrentUser.appendingPathComponent("Desktop", isDirectory: true)
     }

@@ -9,6 +9,33 @@
     <SolidColorBrush x:Key="MenuHover" Color="#0D000000"/>
     <SolidColorBrush x:Key="MenuSeparator" Color="#14000000"/>
 
+    <!-- The clear command stays a real Button with the system focus visual.
+         No blur pass, animation clock or pointer polling is needed. -->
+    <Style TargetType="Button" x:Key="ShelfAction">
+        <Setter Property="BorderBrush" Value="{DynamicResource MenuBorder}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Shell" CornerRadius="14" Padding="{TemplateBinding Padding}"
+                            Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Shell" Property="BorderBrush" Value="{DynamicResource MenuFgSecondary}"/>
+                            <Setter TargetName="Shell" Property="Background" Value="{DynamicResource MenuBg}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Shell" Property="BorderBrush" Value="{DynamicResource MenuFg}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <!-- A menu in the spirit of Windows 11: rounded, quiet, with room to breathe. -->
     <Style TargetType="ContextMenu">
         <Setter Property="OverridesDefaultStyle" Value="True"/>

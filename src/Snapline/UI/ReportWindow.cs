@@ -184,7 +184,7 @@ internal sealed class ReportWindow : Window
         finally { Busy(false); row.Select.Focus(); }
     }
 
-    private static (byte[] Bytes, BitmapImage Preview) SnapshotPixels(string path, long remaining)
+    internal static (byte[] Bytes, BitmapImage Preview) SnapshotPixels(string path, long remaining)
     {
         using var source = File.OpenRead(path);
         var decoder = BitmapDecoder.Create(source, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None);

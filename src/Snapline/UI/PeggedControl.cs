@@ -47,6 +47,7 @@ public sealed class PeggedControl : Canvas
     private readonly Border _cross;
     private readonly Border _pen;
     private readonly Border _copied;
+    private readonly Image? _ornament;
     private readonly TranslateTransform _copiedTranslate = new();
     private readonly DropShadowEffect _shadowEffect;
     private Grid _pin = null!;
@@ -194,6 +195,14 @@ public sealed class PeggedControl : Canvas
         };
         Glass.Paint(_copied);
 
+        // Never decorate notes or alter the clipboard, drag data, or report pixels.
+        if (!SystemParameters.HighContrast && !Notes.IsNote(item.Path))
+            _ornament = HangingOrnament.Create(Settings.Current.Ornament);
+        if (_ornament != null)
+        {
+            Children.Add(_ornament);
+            SetLeft(_ornament, (Layout.CardWidth - _ornament.Width) / 2);
+        }
         Children.Add(_cardHost);
         Children.Add(_copied);
         PaintPin();
@@ -249,6 +258,7 @@ public sealed class PeggedControl : Canvas
 
     private void PlaceCopied()
     {
+        if (_ornament != null) SetTop(_ornament, Layout.CardOffsetBelowTop + _cardSize.Height - 1);
         _copied.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         var s = _copied.DesiredSize;
         SetLeft(_copied, (Layout.CardWidth - s.Width) / 2);
@@ -300,7 +310,7 @@ public sealed class PeggedControl : Canvas
         if (span.TotalSeconds < 45) return Strings.JustNow;
         if (span.TotalMinutes < 60) return string.Format(Strings.MinutesAgo, (int)span.TotalMinutes);
         if (span.TotalHours < 24) return string.Format(Strings.HoursAgo, (int)span.TotalHours);
-        return when.ToString("d MMM HH:mm");
+        return Strings.Language == "zh-CN" ? when.ToString("M月d日 HH:mm", System.Globalization.CultureInfo.InvariantCulture) : when.ToString("d MMM HH:mm");
     }
 
     // MARK: Layout on the line
@@ -395,6 +405,8 @@ public sealed class PeggedControl : Canvas
     {
         bool copied = _line.CopiedId == Item.Id;
         if (copied) _copiedText.Text = _line.CopiedLabel;
+        if (_ornament != null)
+            _ornament.Visibility = copied || _line.DraggingId == Item.Id ? Visibility.Hidden : Visibility.Visible;
         bool dragging = _line.DraggingId == Item.Id;
         if (copied && _copiedOpacity.Target < 1) { _copiedOpacity.Go(1, 0.2); _copiedOffset.Go(0, 0.2); Nudge(3); }
         if (!copied && _copiedOpacity.Target > 0) { _copiedOpacity.Go(0, 0.2); _copiedOffset.Go(-4, 0.2); }
