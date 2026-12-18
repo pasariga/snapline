@@ -22,6 +22,10 @@ Alternatively use your distribution’s Python with PySide6 (Qt Core, Gui, Widge
 3. Select a card. Drag it to an app accepting image pixels (not a file-only destination), or press **Add to report**. Dragging sends the full normalized image, not just the thumbnail. **Remove** deletes only the shelf card. **Clear shelf** also stops watching; it does **not** clear the OS clipboard, any system history, or the report.
 4. The shelf is session-only: latest first, at most 8 distinct images and 32 MiB of normalized PNG data (not a process memory limit). New items evict older ones when needed. Bursts can coalesce. Stop watching before working with confidential images. No screenshot is automatically added to a document.
 
+### Turn a sequence into a report
+
+Paste or drop several pictures one at a time, then press **Choose…**. This stops clipboard watching, even if you cancel. The review lists the oldest shelf entry first, not the newest; re-adding an identical picture makes it the newest. Click a row to preview it. Only **checked** rows will be appended, in list order, not click order. Existing report images cannot be added again. Use **Add and review** to append the selection as one batch and open the editor. No document is saved until you press **Save DOCX**.
+
 ### Create a report
 
 1. Select **Report**. Alternatively, pass local file paths at startup to go directly to this editor. **Add pictures** (Ctrl+O) or drop local PNG/JPEG files. Review the list: every listed image is included.
@@ -57,6 +61,8 @@ This code follows the repository's [MIT license](../LICENSE) and the existing Sn
 ## 简体中文
 
 无参数启动进入截图架。使用系统截图工具复制图片，按 Ctrl+V 粘贴，或逐张拖入本地 PNG/JPEG。可以拖出完整图片到支持接收图片的应用，也可以点“加入报告”再打开“报告”。仅报告列表的图片会导出。按 Ctrl+O 批量添加图片，按 Alt+↑/↓ 调整顺序，填写图注，按 Ctrl+S 保存至新的 DOCX。不会修改原图，也不会自动打码。
+
+整理连续截图时，点“批量选图…”会停止剪贴板监听，取消后也不会恢复。预览按图片加入截图架的先后排列，重复加入同图会更新其位置。点行只会预览，勾选才会加入；报告中已有的图片不可重复选择。点“添加并审阅”一次性按列表顺序追加，原有图注和顺序不变。检查无误后再保存。
 
 X11 桌面下“监听图片”默认关闭，确认后才收集所有应用新复制的图片，可能包括隐私内容。收起或自动收起后仍监听，停止、最小化或打开报告即关闭监听。清空截图架会停止监听，但不影响报告和系统剪贴板。截图架仅在内存保留最近 8 张去重图片，规范化 PNG 合计不超过 32 MiB，超过时淘汰旧图。关闭程序会丢失草稿。若导出失败，请选择支持硬链接且未同步的本地私有目录，并使用新文件名。
 

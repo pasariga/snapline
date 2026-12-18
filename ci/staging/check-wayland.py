@@ -126,8 +126,75 @@ def check_shelf(start, tmp):
     with Image.open(BytesIO(shelf.pictures[0].png)) as image:
         check(image.getpixel((4, 4)) == old_color, "Dropped pixels mismatch")
     print("Synthetic Qt file drop added the right pixels without editing the report.")
+    third = (239, 135, 42)
+    copy("third.png", third)
+    pump()
+    check(len(shelf.pictures) == 2 and not editor.items, "New clipboard offer auto-imported")
+    shelf.paste.click()
+    until(lambda: not shelf.busy and len(shelf.pictures) == 3, "third card", app.processEvents)
+    check_batch(app, editor, shelf, tmp, (chosen, third))
     editor.close()
     pump(0.1)
+
+
+def check_batch(app, editor, shelf, tmp, expected):
+    # Exercise the installed picker and writer; supply only the output location.
+    from unittest.mock import patch
+    from xml.etree import ElementTree as ET
+    from zipfile import ZipFile
+    from shelf import C, W
+
+    def batch(rows, confirm):
+        failures = []
+
+        def operate():
+            dialog = app.activeModalWidget()
+            try:
+                check(dialog is not None and dialog.listing.count() == 3, "Picker did not expose three cards")
+                for row in rows:
+                    item = dialog.listing.item(row)
+                    check(bool(item.flags() & C.Qt.ItemIsEnabled), "Unexpected disabled card")
+                    item.setCheckState(C.Qt.Checked)
+                check(dialog.append.isEnabled(), "Cannot append selected cards")
+                if confirm:
+                    dialog.append.click()
+                else:
+                    dialog.reject()
+            except Exception as error:
+                failures.append(error)
+                if dialog is not None:
+                    dialog.reject()
+
+        C.QTimer.singleShot(75, operate)
+        shelf.batch.click()
+        if failures:
+            raise failures[0]
+
+    batch([2, 0], True)
+    check(len(editor.items) == 2 and editor.panel.isVisible(), "Wrong selected batch")
+    editor.steps.setCurrentRow(0)
+    editor.caption.setText("First step")
+    editor.steps.setCurrentRow(1)
+    editor.caption.setText("Third step")
+    before = tuple(editor.items)
+    editor.shelf_button.click()
+    batch([1], False)
+    check(tuple(editor.items) == before, "Cancelled edit changed draft")
+    shelf.report.click()
+    dest = tmp / "wayland-batch.docx"
+    with patch.object(W.QFileDialog, "getSaveFileName", return_value=(str(dest), "")):
+        editor.save.click()
+    until(lambda: editor.job is None and dest.exists(), "DOCX export", app.processEvents)
+    with ZipFile(dest) as doc:
+        names = sorted(k for k in doc.namelist() if k.startswith("word/media/"))
+        check(len(names) == 2, "Wrong media count")
+        for name, color in zip(names, expected):
+            with Image.open(BytesIO(doc.read(name))) as pixels:
+                check(pixels.convert("RGB").getpixel((4, 4)) == color, "Wrong ordered pixels")
+        root = ET.fromstring(doc.read("word/document.xml"))
+        words = [n.text for n in root.iter("{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t")]
+        check(words == ["001   First step", "002   Third step"], "Wrong editable captions")
+    print("Reverse clicks produced first/third DOCX media and editable captions; cancelled edit preserved both.")
 
 
 def main():

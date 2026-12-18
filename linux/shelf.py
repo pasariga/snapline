@@ -12,7 +12,7 @@ except ModuleNotFoundError as exc:
         raise
     from PySide2 import QtCore as C, QtGui as G, QtWidgets as W
 
-from report import MAX_PIXELS, MAX_SIDE, MAX_TOTAL, decode_picture, prepare_picture, read_picture
+from report import MAX_IMAGES, MAX_PIXELS, MAX_SIDE, MAX_TOTAL, decode_picture, prepare_picture, read_picture
 
 CAPACITY = 8
 BYTE_LIMIT = 32 * 1024 * 1024
@@ -163,6 +163,99 @@ QPushButton:disabled, QPushButton#primary:disabled {background: #283546; color: 
 """
 
 
+class BatchReview(W.QDialog):
+    """Review immutable snapshots; keyboard highlight is not export consent."""
+
+    def __init__(self, editor, pictures):
+        super().__init__(editor)
+        self.setWindowTitle(t("Choose screenshots", "批量选图"))
+        self.setStyleSheet("QDialog {background: #f3f6fa;} QLabel {color:#20364c;}")
+        self.resize(750, 455)
+        layout = W.QVBoxLayout(self)
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(12)
+        layout.addWidget(W.QLabel(t(
+            "Oldest first · Check the pictures to append. Clipboard watching is off.",
+            "按加入截图架的先后排列。勾选要追加到报告的图片。剪贴板监听已关闭。")))
+        row = W.QHBoxLayout()
+        self.listing = W.QListWidget()
+        self.listing.setAccessibleName(t("Pictures to append", "选择要追加的图片"))
+        self.listing.setIconSize(C.QSize(68, 44))
+        self.listing.setMinimumWidth(260)
+        self.listing.setHorizontalScrollBarPolicy(C.Qt.ScrollBarAlwaysOff)
+        row.addWidget(self.listing, 2)
+        self.preview = W.QLabel()
+        self.preview.setObjectName("preview")
+        self.preview.setAlignment(C.Qt.AlignCenter)
+        self.preview.setMinimumSize(260, 166)
+        self.preview.setSizePolicy(W.QSizePolicy.Ignored, W.QSizePolicy.Ignored)
+        row.addWidget(self.preview, 3)
+        layout.addLayout(row, 1)
+        self.summary = W.QLabel()
+        buttons = W.QHBoxLayout()
+        buttons.addWidget(self.summary)
+        buttons.addStretch()
+        cancel = W.QPushButton(t("Cancel", "取消"))
+        cancel.clicked.connect(self.reject)
+        cancel.setDefault(True)
+        buttons.addWidget(cancel)
+        self.append = W.QPushButton(t("Add and review", "添加并审阅"))
+        self.append.setObjectName("primary")
+        self.append.setAutoDefault(False)
+        self.append.clicked.connect(self.accept)
+        buttons.addWidget(self.append)
+        layout.addLayout(buttons)
+
+        self.pictures = tuple(reversed(pictures))
+        existing = {p.digest for p in editor.items}
+        self.slots_left = MAX_IMAGES - len(editor.items)
+        self.bytes_left = MAX_TOTAL - sum(len(p.png) for p in editor.items)
+        for n, picture in enumerate(self.pictures, 1):
+            icon = G.QPixmap()
+            icon.loadFromData(picture.thumbnail)
+            included = picture.digest in existing
+            label = (t("In report", "报告已有") if included
+                     else f"{picture.width} × {picture.height}")
+            item = W.QListWidgetItem(G.QIcon(icon), f"{n:02}   {label}")
+            if included:
+                item.setFlags(C.Qt.NoItemFlags)
+            else:
+                item.setCheckState(C.Qt.Unchecked)
+            self.listing.addItem(item)
+        self.listing.itemChanged.connect(self.update_total)
+        self.listing.currentRowChanged.connect(self.show_picture)
+        self.listing.setCurrentRow(next((i for i, p in enumerate(self.pictures)
+                                         if p.digest not in existing), -1))
+        self.update_total()
+
+    def chosen(self):
+        return tuple(p for i, p in enumerate(self.pictures)
+                     if self.listing.item(i).checkState() == C.Qt.Checked)
+
+    def update_total(self):
+        chosen = self.chosen()
+        fits = (len(chosen) <= self.slots_left
+                and sum(len(p.png) for p in chosen) <= self.bytes_left)
+        self.append.setEnabled(bool(chosen) and fits)
+        self.summary.setText(t(f"{len(chosen)} selected · {self.slots_left} slots free",
+                               f"已选 {len(chosen)} 张 · 报告还可容纳 {self.slots_left} 张")
+                             if fits else t("Over report limit. Choose fewer.", "超出报告上限，请减少勾选。"))
+
+    def show_picture(self):
+        i = self.listing.currentRow()
+        if i >= 0:
+            image = G.QPixmap()
+            image.loadFromData(self.pictures[i].preview)
+            box = (self.preview.size() - C.QSize(16, 16)).boundedTo(image.size())
+            self.preview.setPixmap(image.scaled(box, C.Qt.KeepAspectRatio, C.Qt.SmoothTransformation))
+        else:
+            self.preview.setText(t("All pictures already in report.", "截图都已在报告中。"))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.show_picture()
+
+
 class Shelf(W.QWidget):
     def __init__(self, editor):
         super().__init__()
@@ -229,11 +322,15 @@ class Shelf(W.QWidget):
         self.add = W.QPushButton(t("Add to report", "加入报告"))
         self.add.setObjectName("primary")
         self.add.clicked.connect(self.add_selected)
+        self.batch = W.QPushButton(t("Choose…", "批量选图…"))
+        self.batch.setToolTip(t("Append checked pictures, oldest first. Stops watching.",
+                                "勾选图片，按加入截图架的先后追加到报告。将停止监听。"))
+        self.batch.clicked.connect(self.choose_many)
         self.remove = W.QPushButton(t("Remove", "移除"))
         self.remove.clicked.connect(self.remove_selected)
         self.clear = W.QPushButton(t("Clear shelf", "清空截图架"))
         self.clear.clicked.connect(self.clear_all)
-        for widget in (self.add, self.remove, self.clear):
+        for widget in (self.add, self.batch, self.remove, self.clear):
             controls.addWidget(widget)
         controls.addStretch()
         self.auto = W.QCheckBox(t("Auto-fold", "自动收起"))
@@ -288,6 +385,7 @@ class Shelf(W.QWidget):
     def update_counts(self):
         self.counter.setText(f"Snapline   {len(self.pictures)}/{CAPACITY}")
         self.report.setText(t("Report", "报告") + f" ({len(self.editor.items)})")
+        self.batch.setEnabled(bool(self.pictures) and not self.busy)
         self.clear.setEnabled(bool(self.pictures) or self.job is not None or self.watch.isChecked())
 
     def selection(self, index):
@@ -318,12 +416,31 @@ class Shelf(W.QWidget):
     def add_selected(self):
         i = self.cards.currentRow()
         if i >= 0:
-            if self.editor.add_snapshot(self.pictures[i]):
+            if self.editor.add_snapshots((self.pictures[i],)):
                 self.status.setText(t("Added to report. Open Report to edit captions and order.",
                                       "已加入报告。打开报告可编辑图注和顺序。"))
             else:
                 self.status.setText(t("Already included or report full.", "报告已有此图或已满。"))
             self.update_counts()
+
+    def choose_many(self):
+        if self.busy or self.editor.job or not self.pictures:
+            return
+        self.stop()
+        review = BatchReview(self.editor, self.pictures)
+        try:
+            run = review.exec if hasattr(review, "exec") else review.exec_
+            if run() != W.QDialog.Accepted:
+                return
+            if not self.editor.add_snapshots(review.chosen()):
+                self.status.setText(t("Nothing added. Check duplicates or report limits.",
+                                      "未添加，请检查重复图片或报告容量。"))
+                return
+            self.update_counts()
+            self.editor.mode(False)
+            self.editor.steps.setFocus()
+        finally:
+            review.deleteLater()
 
     def toggle(self, enabled):
         # The core Wayland protocol can re-offer an existing image on focus.

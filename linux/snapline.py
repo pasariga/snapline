@@ -265,13 +265,17 @@ class Editor(W.QWidget):
         self.shelf.stop()
         super().hideEvent(event)
 
-    def add_snapshot(self, picture):
-        if (self.job or len(self.items) >= MAX_IMAGES
-                or any(item.digest == picture.digest for item in self.items)
-                or sum(len(item.png) for item in self.items) + len(picture.png) > MAX_TOTAL):
+    def add_snapshots(self, pictures):
+        """Validate the entire selection before changing the current draft."""
+        if self.job or not pictures or len(self.items) + len(pictures) > MAX_IMAGES:
             return False
-        self.items.append(picture)
-        self.refresh(len(self.items) - 1)
+        combined = [*self.items, *pictures]
+        if (len({p.digest for p in combined}) != len(combined)
+                or sum(len(p.png) for p in combined) > MAX_TOTAL):
+            return False
+        first = len(self.items)
+        self.items.extend(pictures)
+        self.refresh(first)
         return True
 
     def note(self, text=None, level="helper"):

@@ -219,7 +219,7 @@ jobs:
           context=$(mktemp -d)
           export SOURCE_DATE_EPOCH
           SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
-          version='1.7.0~preview2'
+          version='1.7.0~preview3'
           asset="snapline-preview_${version}_all.deb"
           sh linux/packaging/build-deb.sh "$version" "$context"
           test "$(dpkg-deb -f "$context/$asset" Version)" = "$version"

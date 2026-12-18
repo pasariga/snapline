@@ -7,6 +7,7 @@ import tempfile
 import time
 import unittest
 from unittest.mock import patch
+from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
 from PIL import Image, PngImagePlugin
@@ -14,6 +15,8 @@ from PIL import Image, PngImagePlugin
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import snapline as ui
+import report
+from report import WORD
 import shelf
 from shelf import C, G, W
 
@@ -267,6 +270,170 @@ class ShelfTests(unittest.TestCase):
         with patch.object(shelf, "MAX_PIXELS", 100):
             with self.assertRaises(ValueError):
                 shelf.normalize(image)
+
+    def review(self, pick):
+        # Exercise the actual modal loop and controls; never leave a dialog
+        # running on test failure. Qt swallows exceptions from Python slots.
+        errors, seen = [], []
+
+        def interact():
+            dialog = self.app.activeModalWidget()
+            try:
+                self.assertIsInstance(dialog, shelf.BatchReview)
+                seen.append(True)
+                self.assertFalse(self.rack.watching)
+                self.assertFalse(dialog.append.isEnabled())
+                self.assertEqual(dialog.chosen(), ())
+                pick(dialog)
+            except Exception as exc:
+                errors.append(exc)
+            finally:
+                if dialog and dialog.isVisible():
+                    dialog.reject()
+
+        C.QTimer.singleShot(0, interact)
+        self.rack.batch.click()
+        if errors:
+            raise errors[0]
+        self.assertTrue(seen)
+
+    def test_batch_shelf_to_docx_only_checked_oldest_first(self):
+        r, e = self.rack, self.editor
+        self.assertFalse(r.batch.isEnabled())
+        for n in (51, 52, 53, 54):
+            self.copy(n)
+            r.paste.click()
+            self.wait()
+        r.cards.setCurrentRow(3)
+        r.add.click()
+        e.caption.setText("Existing")
+        self.approve()
+        self.copy(99)  # pending notification must not change the batch
+
+        def choose(dialog):
+            self.assertEqual(dialog.listing.count(), 4)
+            self.assertFalse(dialog.listing.item(0).flags() & C.Qt.ItemIsEnabled)
+            dialog.listing.setCurrentRow(2)  # highlighted but not checked
+            for row in (3, 1):
+                dialog.listing.item(row).setCheckState(C.Qt.Checked)
+            self.assertTrue(dialog.append.isEnabled())
+            dialog.append.click()
+
+        self.review(choose)
+        self.assertTrue(e.panel.isVisible())
+        self.assertFalse(r.timer.isActive())
+        self.assertEqual(len(e.items), 3)
+        self.assertEqual(e.steps.currentRow(), 1)
+        e.caption.setText("中间步骤")
+        e.steps.setCurrentRow(2)
+        e.caption.setText("Done")
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "batch.docx"
+            with patch.object(W.QFileDialog, "getSaveFileName", return_value=(str(target), "")):
+                e.save.click()
+            self.wait(lambda: e.job is None)
+            self.assertFalse(e.dirty)
+            with ZipFile(target) as doc:
+                root = ET.fromstring(doc.read("word/document.xml"))
+                self.assertEqual([n.text for n in root.iter(f"{{{WORD}}}t")],
+                                 ["001   Existing", "002   中间步骤", "003   Done"])
+                media = sorted(p for p in doc.namelist() if p.startswith("word/media/"))
+                self.assertEqual(len(media), 3)
+                for name, red in zip(media, (51, 52, 54)):
+                    data = doc.read(name)
+                    self.assertNotIn(b"do-not-include", data)
+                    with Image.open(io.BytesIO(data)) as pic:
+                        self.assertEqual(pic.getpixel((4, 4))[0], red)
+
+    def test_batch_cancel_preserves_existing_draft_and_filters_duplicate_pixels(self):
+        r, e = self.rack, self.editor
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            original = base / "private-path-A.png"
+            duplicate = base / "private-path-B.png"
+            extra = base / "private-path-C.png"
+            original.write_bytes(fixture(44))
+            duplicate.write_bytes(fixture(44))
+            extra.write_bytes(fixture(71))
+            e.add_snapshots((report.read_picture(original),))
+            e.title.setText("Walkthrough")
+            e.caption.setText("Existing")
+            for file in (duplicate, extra):
+                r.load(file)
+                self.wait()
+            before = (tuple(e.items), e.title.text(), e.dirty, e.steps.currentRow())
+
+            def choose(dialog):
+                self.assertFalse(dialog.listing.item(0).flags() & C.Qt.ItemIsEnabled)
+                dialog.listing.item(1).setCheckState(C.Qt.Checked)
+                self.assertEqual(dialog.chosen(), (r.pictures[0],))
+
+            self.review(choose)  # helper rejects the still open dialog
+            self.assertEqual(before, (tuple(e.items), e.title.text(), e.dirty, e.steps.currentRow()))
+            self.assertTrue(r.isVisible())
+            def confirm(dialog):
+                choose(dialog)
+                dialog.append.click()
+
+            self.review(confirm)
+            self.assertEqual(len(e.items), 2)
+            target = base / "result.docx"
+            staged = []
+            link = os.link
+
+            def inspect_stage(name, *args, **kwargs):
+                tmp = base / name
+                staged.append((tmp.name, tmp.stat().st_mode & 0o777, tmp.read_bytes()))
+                return link(name, *args, **kwargs)
+
+            with patch.object(report.os, "link", side_effect=inspect_stage), \
+                    patch.object(W.QFileDialog, "getSaveFileName", return_value=(str(target), "")):
+                e.save.click()
+                self.wait(lambda: e.job is None)
+            self.assertEqual(len(staged), 1)
+            name, mode, data = staged[0]
+            self.assertRegex(name, r"^\.snapline-[0-9a-f]{32}\.tmp$")
+            self.assertEqual(mode, 0o600)
+            self.assertFalse(list(base.glob("*.tmp")))
+            self.assertEqual(data, target.read_bytes())
+            with ZipFile(target) as doc:
+                for part in doc.namelist():
+                    for marker in (b"private-path", folder.encode(), b"do-not-include"):
+                        self.assertNotIn(marker, part.encode() + doc.read(part))
+
+    def test_batch_cancel_and_capacity_are_non_destructive(self):
+        r, e = self.rack, self.editor
+        for n in (1, 2):
+            self.copy(n)
+            r.paste.click()
+            self.wait()
+        self.approve()
+
+        def cancel(dialog):
+            dialog.listing.item(0).setCheckState(C.Qt.Checked)
+            self.assertTrue(dialog.append.isEnabled())
+            dialog.reject()
+
+        self.review(cancel)
+        self.assertFalse(r.watching)
+        self.assertTrue(r.isVisible())
+        self.assertFalse(e.dirty)
+        self.assertEqual(len(r.pictures), 2)
+
+        def full(dialog):
+            for i in (0, 1):
+                dialog.listing.item(i).setCheckState(C.Qt.Checked)
+            self.assertFalse(dialog.append.isEnabled())
+            dialog.accept()  # even a forced acceptance cannot partially mutate
+
+        for limit, value in (("MAX_IMAGES", 1), ("MAX_TOTAL", len(r.pictures[0].png))):
+            with patch.object(shelf, limit, value), patch.object(ui, limit, value):
+                self.review(full)
+                self.assertFalse(e.items)
+                self.assertFalse(e.dirty)
+                self.assertTrue(r.isVisible())
+        self.assertFalse(e.add_snapshots((r.pictures[0],) * 2))
+        self.assertFalse(e.items)
 
     def test_copy_only_drop_and_failed_decode(self):
         e, r = self.editor, self.rack
