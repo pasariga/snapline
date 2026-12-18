@@ -1,0 +1,58 @@
+name: Stable installer QA (WinGet preflight)
+on:
+  push:
+    branches: [qa/winget-stable-20261218]
+    paths: ['.github/workflows/winget-stable-qa.yml']
+permissions: {}
+jobs:
+  stable-inno:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - name: Test the pinned public stable installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Assert([bool]$ok, [string]$why) { if (-not $ok) { throw $why }; Write-Host "PASS: $why" }
+          function Run-Quiet([string]$exe, [string]$arguments) {
+            $p = Start-Process -FilePath $exe -ArgumentList $arguments -Wait -PassThru
+            if ($p.ExitCode -ne 0) { throw "Exit $($p.ExitCode) from $exe" }
+          }
+
+          $publicUrl = 'https://github.com/pasariga/snapline/releases/download/v1.6.2-windows.2/Snapline-1.6.2-windows.2-win-x64-Setup.exe'
+          $expectedHash = 'caaf06afba3c983bdd047a2a038d2938ea34f94aed5ee97a95843d14493876e6'
+          $installer = Join-Path $env:RUNNER_TEMP 'Snapline-stable.exe'
+          Invoke-WebRequest -Uri $publicUrl -OutFile $installer
+          Assert ((Get-FileHash -Algorithm SHA256 $installer).Hash.ToLowerInvariant() -eq $expectedHash) 'public asset SHA-256 matches'
+          Write-Host "Authenticode: $((Get-AuthenticodeSignature -FilePath $installer).Status)"
+
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{A18943D2-808C-47D6-8F51-299925DCE31C}_is1'
+          $machine = $key.Replace('HKCU:', 'HKLM:')
+          $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+          $profilePath = Join-Path $env:LOCALAPPDATA 'Snapline Windows'
+          $sentinel = Join-Path $profilePath 'winget-qa-retain.txt'
+          $arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /MERGETASKS="!startup"'
+          Assert (!(Test-Path $key)) 'clean user target'
+          Run-Quiet $installer $arguments
+          $entry = Get-ItemProperty $key
+          $installDir = ([string]$entry.InstallLocation).Trim().Trim('"').TrimEnd('\')
+          Assert ($entry.DisplayName -eq 'Snapline (Windows Edition)') 'expected user uninstall identity'
+          Assert (!(Test-Path $machine)) 'no machine uninstall entry'
+          Assert ($installDir.StartsWith($env:LOCALAPPDATA + '\', [StringComparison]::OrdinalIgnoreCase)) 'install location is under LocalAppData'
+          Assert ((Get-ChildItem -LiteralPath $installDir -File -Filter '*Snapline*.exe').Count -ge 1) 'expected application executable present'
+          Assert (-not ((Get-ItemProperty -Path $runKey -ErrorAction SilentlyContinue).PSObject.Properties | Where-Object { $_.Name -like '*Snapline*' })) 'Snapline startup remains off'
+          Write-Host "ARP DisplayVersion: $($entry.DisplayVersion)"
+          New-Item -ItemType Directory -Force -Path $profilePath | Out-Null
+          Set-Content -LiteralPath $sentinel -Value 'user data sentinel' -Encoding Ascii
+          $profileHash = (Get-FileHash -Path $sentinel).Hash
+          Run-Quiet $installer $arguments
+          Assert ((Get-FileHash -Path $sentinel).Hash -eq $profileHash) 'same-version reinstall preserves user profile bytes'
+          $entry2 = Get-ItemProperty $key
+          Assert ($entry2.DisplayVersion -eq $entry.DisplayVersion) 'same-version reinstall preserves the ARP version'
+          $uninstaller = (Get-ChildItem -LiteralPath $installDir -File -Filter 'unins*.exe' | Select-Object -First 1).FullName
+          Assert ([bool]$uninstaller) 'registered installer provides uninstaller'
+          Run-Quiet $uninstaller '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+          Assert (!(Test-Path $key)) 'silent uninstall removes user ARP entry'
+          Assert (-not (Get-ChildItem -LiteralPath $installDir -File -Filter '*Snapline*.exe' -ErrorAction SilentlyContinue)) 'silent uninstall removes application executable'
+          Assert ((Get-FileHash -Path $sentinel).Hash -eq $profileHash) 'silent uninstall preserves the user profile'
+          Write-Host 'Same-version reinstall only; this is not a two-version upgrade, WinGet submission, or PUA certification.'
