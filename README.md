@@ -23,6 +23,8 @@
 
 Read the linked release notes for checksums and platform-specific install steps. A successful CI run is not a published download.
 
+**Debian preview DOCX:** Report titles and captions are editable in a word processor. The original screenshots are embedded as images; text, tables and columns inside them are not converted into editable document elements.
+
 ![Three sample screenshots on the Snapline Windows shelf, with the Clear all button at the right](docs/windows-shelf.jpg)
 
 *Rendered by this Windows edition using sample images. [Watch the upstream demo](docs/demo.mp4).*
