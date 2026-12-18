@@ -13,6 +13,16 @@
 
 [Windows 安装包](https://github.com/pasariga/snapline/releases/download/v1.6.2-windows.2/Snapline-1.6.2-windows.2-win-x64-Setup.exe) · [便携版](https://github.com/pasariga/snapline/releases/download/v1.6.2-windows.2/Snapline-1.6.2-windows.2-win-x64-Portable.exe)
 
+**该下载哪一版？** 默认推荐 Windows x64 稳定版。要把截图整理成可编辑文档，请选择对应平台的预览版：
+
+| 平台 | 已发布的预览包 | 安装前须知 |
+| --- | --- | --- |
+| Windows x64 | [安装版或便携版](https://github.com/pasariga/snapline/releases/tag/v1.7.0-windows.preview.1) | 未签名，采用独立配置；支持简体中文界面和可编辑 DOCX。 |
+| macOS 14+ | [通用 DMG](https://github.com/pasariga/snapline/releases/tag/v1.7.0-macos.preview.1) | 开发者预览，仅临时签名，未经公证。尚未在 Intel Mac 上实测。 |
+| Debian 13 | [.deb 与校验步骤](https://github.com/pasariga/snapline/releases/tag/v1.7.0-linux.preview.2) | Wayland 使用主动粘贴或拖入。X11 剪贴板监听须手动开启。没有 AppImage。 |
+
+校验值和安装方式见对应发行页。CI 构建通过不代表已经发布可下载的版本。
+
 ![Windows 版 Snapline 晾衣杆上挂着三张示例图，右侧显示清空按钮](docs/windows-shelf.jpg)
 
 *由本 Windows 修改版使用示例图渲染。[观看上游演示](docs/demo.mp4)。*
@@ -57,8 +67,8 @@
 | 为什么截完没有出现？ | 检查设置里的剪贴板图片接收开关，或把截图工具的保存目录加进监视列表。若关闭顶边唤出，用托盘图标或 **Ctrl+Alt+Shift+T** 打开。 |
 | 动画会压缩原截图吗？ | 动画使用独立预览。复制和打开读取源图，标注后也可以恢复原图。 |
 | 能保留我现有的 Snapline 吗？ | 可以。这个版本有独立的安装项和数据目录，原设置留在原目录。Windows 修改版默认使用 **Ctrl+Alt+Shift+T**。如果之前试过候选版，同时启动两个版本前可在设置里改成这个组合键。同一张截图仍可能被两版通过剪贴板或公共监视文件夹同时接收。日常截图建议只运行一版。 |
-| 软件界面支持中文吗？ | 仓库有中英文说明，软件界面目前提供英语和阿拉伯语。 |
-| 有 macOS 版吗？ | 仓库保留上游 macOS 源码，本修改版提供 Windows x64 安装包。 |
+| 软件界面支持中文吗？ | Windows 稳定版支持英语和阿拉伯语；Windows 预览版另支持简体中文。 |
+| 有 macOS 版吗？ | 已有 macOS 开发者预览版，下载入口见上表。 |
 
 ## 反馈和贡献
 

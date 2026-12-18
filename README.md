@@ -13,6 +13,16 @@
 
 [Windows installer](https://github.com/pasariga/snapline/releases/download/v1.6.2-windows.2/Snapline-1.6.2-windows.2-win-x64-Setup.exe) · [Portable executable](https://github.com/pasariga/snapline/releases/download/v1.6.2-windows.2/Snapline-1.6.2-windows.2-win-x64-Portable.exe)
 
+**Which download should I use?** Windows x64 stable is the default. For editable screenshot reports, use a platform preview:
+
+| Platform | Released preview | Before installing |
+| --- | --- | --- |
+| Windows x64 | [Installer or portable executable](https://github.com/pasariga/snapline/releases/tag/v1.7.0-windows.preview.1) | Unsigned. Separate preview settings; Simplified Chinese UI and editable DOCX. |
+| macOS 14+ | [Universal DMG](https://github.com/pasariga/snapline/releases/tag/v1.7.0-macos.preview.1) | Developer preview, ad hoc signed, not notarized. Intel runtime has not been verified. |
+| Debian 13 | [.deb and checksum instructions](https://github.com/pasariga/snapline/releases/tag/v1.7.0-linux.preview.2) | On Wayland, paste or drop explicitly. On X11, clipboard watching is opt-in. No AppImage. |
+
+Read the linked release notes for checksums and platform-specific install steps. A successful CI run is not a published download.
+
 ![Three sample screenshots on the Snapline Windows shelf, with the Clear all button at the right](docs/windows-shelf.jpg)
 
 *Rendered by this Windows edition using sample images. [Watch the upstream demo](docs/demo.mp4).*
@@ -57,8 +67,8 @@ Capture handling and OCR run locally. The app requires no account or API key. Se
 | Why didn’t my screenshot appear? | Check **Catch clipboard captures** in Settings, or add your capture tool’s save folder to the watch list. Use the tray icon or **Ctrl+Alt+Shift+T** if top-edge reveal is off. |
 | Does the animation reduce screenshot quality? | Animation uses a separate preview. Copy and open use the source image, and annotation can restore the original. |
 | Can I keep my existing Snapline installation? | Yes. This edition has its own install entry and data folder. Existing settings are left in their original folder. The Windows edition defaults to **Ctrl+Alt+Shift+T**. If you tested the earlier candidate, set that shortcut in Settings before running both editions. Both editions can still catch the same clipboard image or file in a shared watch folder. Run one at a time for everyday capture. |
-| Is the interface available in Chinese? | The repository docs are bilingual. The app currently offers English and Arabic. |
-| What about macOS? | The repository retains upstream macOS source. This edition prepares Windows x64 packages. |
+| Is the interface available in Chinese? | The stable Windows app offers English and Arabic. The Windows preview also supports Simplified Chinese. |
+| What about macOS? | A macOS developer preview is available; see the download table above. |
 
 ## Feedback and contributions
 
