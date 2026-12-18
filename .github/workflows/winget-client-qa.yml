@@ -1,0 +1,104 @@
+name: WinGet client local-manifest QA
+on:
+  push:
+    branches: [qa/winget-stable-20261218]
+    paths: ['.github/workflows/winget-client-qa.yml']
+permissions: {}
+jobs:
+  winget-client:
+    runs-on: windows-2025
+    timeout-minutes: 9
+    steps:
+      - name: Validate, install and uninstall the published stable package with Microsoft WinGet
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Get-WinGetPath {
+            $c = Get-Command winget.exe -ErrorAction SilentlyContinue
+            if ($c) { return $c.Source }
+            $pkg = Get-AppxPackage -Name Microsoft.DesktopAppInstaller | Select-Object -First 1
+            if ($pkg) {
+              $exe = Join-Path $pkg.InstallLocation 'winget.exe'
+              if (Test-Path $exe) { return $exe }
+            }
+          }
+          $winget = Get-WinGetPath
+          if (!$winget) {
+            try { Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe } catch { Write-Host "Image registration: $($_.Exception.Message)" }
+            $winget = Get-WinGetPath
+          }
+          if (!$winget) {
+            Install-Module -Name Microsoft.WinGet.Client -Repository PSGallery -Scope CurrentUser -Force
+            Import-Module Microsoft.WinGet.Client
+            Repair-WinGetPackageManager
+            $winget = Get-WinGetPath
+          }
+          if (!$winget) { throw 'Official WinGet App Installer was not found on this image' }
+          Get-AppxPackage -Name Microsoft.DesktopAppInstaller | Select-Object Name,Version,Publisher | Format-List
+          function Run-WinGet([string]$step, [string[]]$cmdArgs) {
+            Write-Host "WinGet phase: $step"
+            & $winget @cmdArgs
+            if ($LASTEXITCODE -ne 0) { throw "$step WinGet exit $LASTEXITCODE" }
+            Write-Host "PASS: $step"
+          }
+          Run-WinGet 'official client version' @('--version')
+          $manifest = Join-Path $env:RUNNER_TEMP 'snapline-manifest'
+          New-Item -ItemType Directory -Path $manifest -Force | Out-Null
+          @'
+          PackageIdentifier: pasariga.SnaplineWindows
+          PackageVersion: 1.6.2-windows.2
+          DefaultLocale: en-US
+          ManifestType: version
+          ManifestVersion: 1.12.0
+          '@ | Set-Content -LiteralPath (Join-Path $manifest 'pasariga.SnaplineWindows.yaml') -Encoding utf8
+          @'
+          PackageIdentifier: pasariga.SnaplineWindows
+          PackageVersion: 1.6.2-windows.2
+          InstallerType: inno
+          Scope: user
+          MinimumOSVersion: 10.0.17763.0
+          ProductCode: '{A18943D2-808C-47D6-8F51-299925DCE31C}_is1'
+          AppsAndFeaturesEntries:
+          - DisplayName: Snapline (Windows Edition)
+            Publisher: pasariga
+            DisplayVersion: 1.6.2-windows.2
+            ProductCode: '{A18943D2-808C-47D6-8F51-299925DCE31C}_is1'
+          Installers:
+          - Architecture: x64
+            InstallerUrl: https://github.com/pasariga/snapline/releases/download/v1.6.2-windows.2/Snapline-1.6.2-windows.2-win-x64-Setup.exe
+            InstallerSha256: CAAF06AFBA3C983BDD047A2A038D2938EA34F94AED5EE97A95843D14493876E6
+          ManifestType: installer
+          ManifestVersion: 1.12.0
+          '@ | Set-Content -LiteralPath (Join-Path $manifest 'pasariga.SnaplineWindows.installer.yaml') -Encoding utf8
+          @'
+          PackageIdentifier: pasariga.SnaplineWindows
+          PackageVersion: 1.6.2-windows.2
+          PackageLocale: en-US
+          Publisher: pasariga
+          PublisherUrl: https://github.com/pasariga
+          PackageName: Snapline (Windows Edition)
+          PackageUrl: https://github.com/pasariga/snapline
+          License: MIT
+          LicenseUrl: https://github.com/pasariga/snapline/blob/main/LICENSE
+          ShortDescription: A local screenshot shelf for Windows.
+          ManifestType: defaultLocale
+          ManifestVersion: 1.12.0
+          '@ | Set-Content -LiteralPath (Join-Path $manifest 'pasariga.SnaplineWindows.locale.en-US.yaml') -Encoding utf8
+          $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{A18943D2-808C-47D6-8F51-299925DCE31C}_is1'
+          if (Test-Path $key) { throw 'Expected Snapline absent on fresh runner' }
+          Run-WinGet 'client validates three-file manifest' @('validate','--manifest',$manifest)
+          Run-WinGet 'enable local-manifest test on disposable runner' @('settings','--enable','LocalManifestFiles')
+          try {
+            Run-WinGet 'silent installation by local manifest' @('install','--manifest',$manifest,'--scope','user','--silent','--disable-interactivity','--accept-package-agreements','--accept-source-agreements')
+            $item=Get-ItemProperty $key
+            $where=([string]$item.InstallLocation).Trim().Trim('"').TrimEnd('\')
+            if ($item.DisplayVersion -ne '1.6.2-windows.2' -or !$where.StartsWith($env:LOCALAPPDATA+'\',[StringComparison]::OrdinalIgnoreCase)) { throw 'Version or user installation scope mismatch' }
+            if (!(Get-ChildItem -LiteralPath $where -File -Filter '*Snapline*.exe')) { throw 'Missing installed executable' }
+            Write-Host 'PASS: ARP version, executable and LocalAppData match manifest'
+            Run-WinGet 'silent uninstall by product code' @('uninstall','--product-code','{A18943D2-808C-47D6-8F51-299925DCE31C}_is1','--exact','--silent','--disable-interactivity','--accept-source-agreements')
+            if (Test-Path $key) { throw 'WinGet uninstall left stale ARP' }
+            if (Get-ChildItem -LiteralPath $where -File -Filter '*Snapline*.exe' -ErrorAction SilentlyContinue) { throw 'WinGet uninstall left executable' }
+            Write-Host 'PASS: WinGet removed both application and ARP entry'
+          } finally {
+            Run-WinGet 'restore local-manifest setting' @('settings','--disable','LocalManifestFiles')
+          }
