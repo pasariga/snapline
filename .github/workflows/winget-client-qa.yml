@@ -53,6 +53,9 @@ jobs:
           PackageIdentifier: pasariga.SnaplineWindows
           PackageVersion: 1.6.2-windows.2
           InstallerType: inno
+          InstallerSwitches:
+            Silent: '/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+            SilentWithProgress: '/SP- /SILENT /SUPPRESSMSGBOXES /NORESTART'
           Scope: user
           MinimumOSVersion: 10.0.17763.0
           ProductCode: '{A18943D2-808C-47D6-8F51-299925DCE31C}_is1'
@@ -69,7 +72,7 @@ jobs:
           ManifestVersion: 1.28.0
           '@ | Set-Content -LiteralPath (Join-Path $manifest 'pasariga.SnaplineWindows.installer.yaml') -Encoding utf8
           @'
-          # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultlocale.1.28.0.schema.json
           PackageIdentifier: pasariga.SnaplineWindows
           PackageVersion: 1.6.2-windows.2
           PackageLocale: en-US
@@ -88,7 +91,22 @@ jobs:
           Run-WinGet 'client validates three-file manifest' @('validate','--manifest',$manifest)
           Run-WinGet 'enable local-manifest test on disposable runner' @('settings','--enable','LocalManifestFiles')
           try {
-            Run-WinGet 'silent installation by local manifest' @('install','--manifest',$manifest,'--scope','user','--silent','--disable-interactivity','--accept-package-agreements','--accept-source-agreements')
+            Write-Host 'WinGet phase: silent installation by local manifest with explicit unattended flags'
+            $stdout = Join-Path $env:RUNNER_TEMP 'winget-install-output.txt'
+            $stderr = Join-Path $env:RUNNER_TEMP 'winget-install-errors.txt'
+            $cmdLine = @('install','--manifest',('"'+$manifest+'"'),'--scope','user','--silent','--disable-interactivity','--accept-package-agreements','--accept-source-agreements','--log',('"'+(Join-Path $env:RUNNER_TEMP 'snapline-winget-inno.log')+'"')) -join ' '
+            $child = Start-Process -FilePath $winget -ArgumentList $cmdLine -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+            if (!$child.WaitForExit(100000)) {
+              Get-Content -LiteralPath $stdout -Tail 30 -ErrorAction SilentlyContinue
+              Get-Content -LiteralPath $stderr -Tail 20 -ErrorAction SilentlyContinue
+              Get-Process -Name winget,*Snapline* -ErrorAction SilentlyContinue | Select-Object ProcessName,Id | Format-Table
+              Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'snapline-winget-inno.log') -Tail 30 -ErrorAction SilentlyContinue
+              throw 'WinGet did not return from the scoped local install within 100 seconds; no install pass recorded'
+            }
+            Get-Content -LiteralPath $stdout -Tail 30 -ErrorAction SilentlyContinue
+            Get-Content -LiteralPath $stderr -Tail 20 -ErrorAction SilentlyContinue
+            if ($child.ExitCode -ne 0) { throw "WinGet install exit $($child.ExitCode)" }
+            Write-Host 'PASS: silent installation by local manifest'
             $item=Get-ItemProperty $key
             $where=([string]$item.InstallLocation).Trim().Trim('"').TrimEnd('\')
             if ($item.DisplayVersion -ne '1.6.2-windows.2' -or !$where.StartsWith($env:LOCALAPPDATA+'\',[StringComparison]::OrdinalIgnoreCase)) { throw 'Version or user installation scope mismatch' }
