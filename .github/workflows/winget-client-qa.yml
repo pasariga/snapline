@@ -13,27 +13,23 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          function Get-WinGetPath {
-            $c = Get-Command winget.exe -ErrorAction SilentlyContinue
-            if ($c) { return $c.Source }
-            $pkg = Get-AppxPackage -Name Microsoft.DesktopAppInstaller | Select-Object -First 1
-            if ($pkg) {
-              $exe = Join-Path $pkg.InstallLocation 'winget.exe'
-              if (Test-Path $exe) { return $exe }
-            }
-          }
-          $winget = Get-WinGetPath
-          if (!$winget) {
-            try { Add-AppxPackage -RegisterByFamilyName -MainPackage Microsoft.DesktopAppInstaller_8wekyb3d8bbwe } catch { Write-Host "Image registration: $($_.Exception.Message)" }
-            $winget = Get-WinGetPath
-          }
-          if (!$winget) {
-            Install-Module -Name Microsoft.WinGet.Client -Repository PSGallery -Scope CurrentUser -Force
-            Import-Module Microsoft.WinGet.Client
-            Repair-WinGetPackageManager
-            $winget = Get-WinGetPath
-          }
-          if (!$winget) { throw 'Official WinGet App Installer was not found on this image' }
+          $bootstrap = Join-Path $env:RUNNER_TEMP 'winget-client-pinned'
+          New-Item -Path $bootstrap -ItemType Directory -Force | Out-Null
+          $release = 'https://github.com/microsoft/winget-cli/releases/download/v1.30.320'
+          $msix = Join-Path $bootstrap 'Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle'
+          $zip = Join-Path $bootstrap 'DesktopAppInstaller_Dependencies.zip'
+          Invoke-WebRequest -Uri ($release + '/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle') -OutFile $msix
+          Invoke-WebRequest -Uri ($release + '/DesktopAppInstaller_Dependencies.zip') -OutFile $zip
+          if ((Get-FileHash $msix -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'b2e5161a4e767b18965712a709ddb1b9c01e277a315deb0e125637fa2e627a3c') { throw 'Microsoft App Installer digest mismatch' }
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne '30201a7a84d2204ec2f22729794f86f726cde5c6f33437d1e54a2bc113b500a0') { throw 'Microsoft dependency digest mismatch' }
+          Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $bootstrap 'deps')
+          $x64Deps = @(Get-ChildItem (Join-Path $bootstrap 'deps') -File -Recurse | Where-Object { $_.Extension -in '.appx','.msix','.msixbundle' -and $_.FullName -match '[\\/]x64[\\/]' } | ForEach-Object FullName)
+          if (!$x64Deps) { throw 'Official dependency archive did not contain recognized x64 files' }
+          Add-AppxPackage -Path $msix -DependencyPath $x64Deps
+          $pkg = Get-AppxPackage -Name Microsoft.DesktopAppInstaller | Sort-Object Version -Descending | Select-Object -First 1
+          if (!$pkg -or $pkg.Publisher -notmatch '^CN=Microsoft Corporation,') { throw 'Missing Microsoft-signed deployed package' }
+          $winget = Join-Path $pkg.InstallLocation 'winget.exe'
+          if (!(Test-Path -LiteralPath $winget)) { throw 'Pinned WinGet executable is missing' }
           Get-AppxPackage -Name Microsoft.DesktopAppInstaller | Select-Object Name,Version,Publisher | Format-List
           function Run-WinGet([string]$step, [string[]]$cmdArgs) {
             Write-Host "WinGet phase: $step"
@@ -45,15 +41,15 @@ jobs:
           $manifest = Join-Path $env:RUNNER_TEMP 'snapline-manifest'
           New-Item -ItemType Directory -Path $manifest -Force | Out-Null
           @'
-          # yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.10.0.schema.json
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.28.0.schema.json
           PackageIdentifier: pasariga.SnaplineWindows
           PackageVersion: 1.6.2-windows.2
           DefaultLocale: en-US
           ManifestType: version
-          ManifestVersion: 1.10.0
+          ManifestVersion: 1.28.0
           '@ | Set-Content -LiteralPath (Join-Path $manifest 'pasariga.SnaplineWindows.yaml') -Encoding utf8
           @'
-          # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
           PackageIdentifier: pasariga.SnaplineWindows
           PackageVersion: 1.6.2-windows.2
           InstallerType: inno
@@ -70,10 +66,10 @@ jobs:
             InstallerUrl: https://github.com/pasariga/snapline/releases/download/v1.6.2-windows.2/Snapline-1.6.2-windows.2-win-x64-Setup.exe
             InstallerSha256: CAAF06AFBA3C983BDD047A2A038D2938EA34F94AED5EE97A95843D14493876E6
           ManifestType: installer
-          ManifestVersion: 1.10.0
+          ManifestVersion: 1.28.0
           '@ | Set-Content -LiteralPath (Join-Path $manifest 'pasariga.SnaplineWindows.installer.yaml') -Encoding utf8
           @'
-          # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
           PackageIdentifier: pasariga.SnaplineWindows
           PackageVersion: 1.6.2-windows.2
           PackageLocale: en-US
@@ -85,7 +81,7 @@ jobs:
           LicenseUrl: https://github.com/pasariga/snapline/blob/main/LICENSE
           ShortDescription: A local screenshot shelf for Windows.
           ManifestType: defaultLocale
-          ManifestVersion: 1.10.0
+          ManifestVersion: 1.28.0
           '@ | Set-Content -LiteralPath (Join-Path $manifest 'pasariga.SnaplineWindows.locale.en-US.yaml') -Encoding utf8
           $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{A18943D2-808C-47D6-8F51-299925DCE31C}_is1'
           if (Test-Path $key) { throw 'Expected Snapline absent on fresh runner' }
