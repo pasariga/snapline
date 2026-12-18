@@ -6,6 +6,7 @@ from pathlib import Path
 
 from report import MAX_IMAGES, MAX_TOTAL, append_images, save_new
 from shelf import C, G, W, Shelf, eligible, payload, NIGHT, t
+from ocr_dialog import OcrDialog
 
 
 class Operation(C.QThread):
@@ -100,6 +101,7 @@ class Editor(W.QWidget):
     def __init__(self):
         super().__init__()
         self.items, self.job = [], None
+        self.reviews = {}
         self.dirty = False
         self.setObjectName("canvas")
         self.setWindowTitle(t("Snapline • Picture report", "Snapline · 截图报告"))
@@ -179,6 +181,9 @@ class Editor(W.QWidget):
         self.caption.setAccessibleName(self.caption.placeholderText())
         self.caption.textChanged.connect(self.describe)
         stage.addWidget(self.caption)
+        self.ocr = W.QPushButton(t("Review screenshot text…", "审阅截图文字…"))
+        self.ocr.clicked.connect(self.review_ocr)
+        stage.addWidget(self.ocr)
         content.addLayout(stage, 7)
         layout.addLayout(content, 1)
 
@@ -299,7 +304,8 @@ class Editor(W.QWidget):
 
     def row_label(self, i):
         caption = self.items[i].caption.strip() or t("Picture", "截图")
-        return f"{i+1:03}   {caption}"
+        reviewed = " ✓" if self.items[i].digest in self.reviews else ""
+        return f"{i+1:03}   {caption}{reviewed}"
 
     def select(self, i):
         image = self.items[i] if 0 <= i < len(self.items) else None
@@ -311,6 +317,7 @@ class Editor(W.QWidget):
         self.up.setEnabled(i > 0)
         self.down.setEnabled(0 <= i < len(self.items) - 1)
         self.remove.setEnabled(image is not None)
+        self.ocr.setEnabled(image is not None)
         self.add.setEnabled(len(self.items) < MAX_IMAGES)
         self.save.setEnabled(bool(self.items))
         self.count.setText(t("Report order", "报告顺序") + f"   {len(self.items)} / {MAX_IMAGES}")
@@ -337,8 +344,24 @@ class Editor(W.QWidget):
     def discard(self):
         i = self.steps.currentRow()
         if i >= 0:
+            self.reviews.pop(self.items[i].digest, None)
             self.items.pop(i)
             self.refresh(min(i, len(self.items) - 1))
+
+    def review_ocr(self):
+        i = self.steps.currentRow()
+        if self.job is not None or not 0 <= i < len(self.items):
+            return
+        image = self.items[i]
+        dialog = OcrDialog(image, self.reviews.get(image.digest), self)
+        if dialog.exec_() == W.QDialog.Accepted:
+            if dialog.approved is None:
+                self.reviews.pop(image.digest, None)
+            else:
+                self.reviews[image.digest] = dialog.approved
+            self.steps.item(i).setText(self.row_label(i))
+            self.mark_changed()
+        dialog.deleteLater()
 
     def choose(self):
         paths, _ = W.QFileDialog.getOpenFileNames(
@@ -387,7 +410,7 @@ class Editor(W.QWidget):
         if path:
             if not Path(path).suffix:
                 path += ".docx"
-            self.launch(save_new, path, self.title.text(), tuple(self.items))
+            self.launch(save_new, path, self.title.text(), tuple(self.items), dict(self.reviews))
 
     def launch(self, fn, *args):
         self.note(t("Preparing…", "正在处理…"))

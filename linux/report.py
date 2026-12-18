@@ -176,7 +176,58 @@ def picture(body, image, number, label):
     body.append(p)
 
 
-def write_document(out, title, items):
+def validate_review(review):
+    kind, value = review
+
+    def safe(text, maximum):
+        return (isinstance(text, str) and 0 < len(text) <= maximum and bool(text.strip())
+                and all(ch in "\n\t" or 32 <= ord(ch) <= 0xD7FF or 0xE000 <= ord(ch) <= 0xFFFD
+                        or 0x10000 <= ord(ch) <= 0x10FFFF for ch in text))
+
+    if kind == "text" and safe(value, 10_000):
+        return
+    if (kind == "grid" and isinstance(value, tuple) and 2 <= len(value) <= 12
+            and all(isinstance(row, tuple) and 2 <= len(row) <= 8 and len(row) == len(value[0])
+                    and all(safe(cell, 160) for cell in row) for row in value)):
+        return
+    raise ValueError("Invalid reviewed text or table")
+
+
+def editable_line(parent, text):
+    paragraph = ET.SubElement(parent, "w:p")
+    run = ET.SubElement(paragraph, "w:r")
+    for i, chunk in enumerate(text.split("\t")):
+        if i:
+            ET.SubElement(run, "w:tab")
+        ET.SubElement(run, "w:t", {"xml:space": "preserve"}).text = chunk
+
+
+def reviewed_content(body, review):
+    kind, value = review
+    heading(body, "Reviewed text / 已审阅文字" if kind == "text" else "Reviewed grid / 已审阅表格", 23)
+    if kind == "text":
+        for line in value.split("\n"):
+            editable_line(body, line)
+        return
+    table = ET.SubElement(body, "w:tbl")
+    props = ET.SubElement(table, "w:tblPr")
+    borders = ET.SubElement(props, "w:tblBorders")
+    for edge in ("top", "left", "bottom", "right", "insideH", "insideV"):
+        ET.SubElement(borders, "w:" + edge, {"w:val": "single", "w:sz": "4", "w:color": "B5C1CE"})
+    columns = ET.SubElement(table, "w:tblGrid")
+    for _ in value[0]:
+        ET.SubElement(columns, "w:gridCol", {"w:w": str(9400 // len(value[0]))})
+    for r, values in enumerate(value):
+        row = ET.SubElement(table, "w:tr")
+        if r == 0:
+            ET.SubElement(ET.SubElement(row, "w:trPr"), "w:tblHeader")
+        for text in values:
+            cell = ET.SubElement(row, "w:tc")
+            for line in text.split("\n"):
+                editable_line(cell, line)
+
+
+def write_document(out, title, items, reviews=None):
     # Heading nodes use qualified names in the declared document namespace.
     root = ET.Element("w:document", {"xmlns:w": WORD})
     body = ET.SubElement(root, "w:body")
@@ -197,6 +248,8 @@ def write_document(out, title, items):
             label = f"{index:03}   {item.caption.strip()}".rstrip()
             heading(body, label, 23)
             picture(body, item, index, label)
+            if reviews and item.digest in reviews:
+                reviewed_content(body, reviews[item.digest])
             target = f"media/step-{index:03}.png"
             ET.SubElement(links, "Relationship", Id=f"img{index:03}",
                           Type=f"{REL}/image", Target=target)
@@ -210,7 +263,7 @@ def write_document(out, title, items):
         doc.writestr("word/document.xml", ET.tostring(root, encoding="utf-8"))
 
 
-def save_new(path, title, items):
+def save_new(path, title, items, reviews=None):
     """Never truncate a destination. Publish only a complete, owner-readable file."""
     dest = Path(path)
     if (dest.suffix.lower() != ".docx" or not 1 <= len(items) <= MAX_IMAGES
@@ -218,12 +271,17 @@ def save_new(path, title, items):
             or sum(len(p.png) for p in items) > MAX_TOTAL
             or len(title) > 120 or any(len(p.caption) > 180 for p in items)):
         raise ValueError("Invalid report or destination")
+    if reviews:
+        if not set(reviews).issubset({p.digest for p in items}):
+            raise ValueError("OCR review is not bound to a current image")
+        for review in reviews.values():
+            validate_review(review)
     with parent_dir(dest) as parent:
         stage = f".snapline-{secrets.token_hex(16)}.tmp"
         fd = os.open(stage, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=parent)
         try:
             with os.fdopen(fd, "wb") as out:
-                write_document(out, title, items)
+                write_document(out, title, items, reviews)
                 out.flush()
                 os.fsync(out.fileno())
             os.link(stage, dest.name, src_dir_fd=parent, dst_dir_fd=parent, follow_symlinks=False)

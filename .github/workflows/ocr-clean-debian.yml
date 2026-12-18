@@ -1,0 +1,50 @@
+name: OCR clean Debian acceptance
+"on":
+  push:
+    branches: [qa/ocr-clean-debian-20261218]
+permissions:
+  contents: read
+concurrency:
+  group: snapline-ocr-clean-debian-20261218
+  cancel-in-progress: true
+jobs:
+  clean-x11:
+    if: >-
+      github.event_name == 'push' &&
+      github.event.deleted == false &&
+      github.sha == github.event.after &&
+      github.repository == 'pasariga/snapline' &&
+      github.event.repository.id == 1430941149 &&
+      github.event.repository.visibility == 'public' &&
+      github.ref == 'refs/heads/qa/ocr-clean-debian-20261218'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 13
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Build from source and verify clean Debian OCR offline
+        shell: bash
+        env:
+          DEBIAN_BASE: docker.io/library/debian@sha256:ab3b3c8c5159eebfca4376430132d53c4d425f869c765ecbe47177a030da575d
+        run: |
+          set -Eeuo pipefail
+          tmp=$(mktemp -d "$RUNNER_TEMP/snapline-ocr.XXXXXX")
+          cp -R ci/ocr-clean-debian "$tmp/context"
+          chmod -R a+rX "$tmp/context"
+          (cd "$tmp/context" && printf '%s\n' 'e07be33bb6d9f42138f473a50dacb140fa1c20a2b1a476e365c08d8ae59833bd  fixtures/08-grid-en.png' | sha256sum -c)
+          SOURCE_DATE_EPOCH=$(git show -s --format=%ct HEAD) sh linux/packaging/build-deb.sh '1.7.0~preview3' "$tmp/context/pkg"
+          (cd "$tmp/context" && sha256sum fixtures/08-grid-en.png pkg/*.deb | tee SHA256SUMS)
+          finish() {
+            for f in dpkg-configured.txt model-states.jsonl desktop.log xvfb.log app.log verification.log office.log bytes.txt launcher-ms.txt save-observed-ms.txt gui-memory.txt; do
+              if test -s "$tmp/results/$f"; then
+                printf '\n--- %s ---\n' "$f"
+                cat "$tmp/results/$f"
+              fi
+            done
+          }
+          trap finish EXIT
+          bash "$tmp/context/run-container.sh" "$tmp/results"
+          grep -Fq 'install ok installed' "$tmp/results/dpkg-configured.txt"
+          grep -Fq 'Writer: exactly 12 editable cells' "$tmp/results/verification.log"

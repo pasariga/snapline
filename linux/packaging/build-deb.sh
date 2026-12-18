@@ -42,7 +42,7 @@ cat >"$root/usr/bin/snapline-preview" <<'LAUNCHER'
 exec /usr/bin/python3 -I -c 'import os, runpy, sys; path = os.path.realpath(sys.argv[1]); sys.path.insert(0, os.path.dirname(path)); sys.argv = [path] + sys.argv[2:]; runpy.run_path(path, run_name="__main__")' "${0%/bin/snapline-preview}/lib/snapline-preview/snapline.py" "$@"
 LAUNCHER
 chmod 0755 "$root/usr/bin/snapline-preview"
-for module in snapline.py report.py shelf.py; do
+for module in snapline.py report.py shelf.py ocr_dialog.py ocr_worker.py; do
   if [ "$module" = shelf.py ] && [ ! -f "$src/$module" ]; then continue; fi
   install -m 0644 "$src/$module" "$root/usr/lib/snapline-preview/$module"
 done
