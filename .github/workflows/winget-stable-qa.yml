@@ -56,3 +56,58 @@ jobs:
           Assert (-not (Get-ChildItem -LiteralPath $installDir -File -Filter '*Snapline*.exe' -ErrorAction SilentlyContinue)) 'silent uninstall removes application executable'
           Assert ((Get-FileHash -Path $sentinel).Hash -eq $profileHash) 'silent uninstall preserves the user profile'
           Write-Host 'Same-version reinstall only; this is not a two-version upgrade, WinGet submission, or PUA certification.'
+
+      - name: Verify quiet installation as an actual standard user
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $username = 'SnaplineStandardQA'
+          $secure = ConvertTo-SecureString ([Guid]::NewGuid().ToString() + 'aQ9!') -AsPlainText -Force
+          $testUser = New-LocalUser -Name $username -Password $secure -AccountNeverExpires -Description 'Temporary QA account on disposable CI VM'
+          $usersGroup = Get-LocalGroup -SID 'S-1-5-32-545'
+          if (!(Get-LocalGroupMember -Group $usersGroup | Where-Object { $_.SID -eq $testUser.SID })) { Add-LocalGroupMember -Group $usersGroup -Member $testUser.Name }
+          $qa = Join-Path $env:PUBLIC 'Snapline-WinGet-QA'
+          New-Item -Path $qa -ItemType Directory | Out-Null
+          & icacls.exe $qa /grant "*$($testUser.SID.Value):(OI)(CI)M" | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot grant access to test-only directory' }
+          Copy-Item (Join-Path $env:RUNNER_TEMP 'Snapline-stable.exe') (Join-Path $qa 'setup.exe')
+          $child = @'
+          $ErrorActionPreference = 'Stop'
+          Start-Transcript -Path (Join-Path $PSScriptRoot 'result.log') -UseMinimalHeader | Out-Null
+          try {
+            $me = [Security.Principal.WindowsIdentity]::GetCurrent()
+            $p = [Security.Principal.WindowsPrincipal]::new($me)
+            if ($me.Name -notlike '*\SnaplineStandardQA') { throw 'Unexpected user identity' }
+            if ($p.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Test must use a non-admin token' }
+            if ($me.Groups.Value -contains 'S-1-5-32-544') { throw 'Test cannot use a filtered admin-group account' }
+            Write-Host 'PASS: real non-admin account without Administrators group SID'
+            function Invoke-Quiet($exe, $argsText) {
+              $r = Start-Process -FilePath $exe -ArgumentList $argsText -Wait -PassThru
+              if ($r.ExitCode -ne 0) { throw "Unexpected installer exit $($r.ExitCode)" }
+            }
+            Invoke-Quiet (Join-Path $PSScriptRoot 'setup.exe') '/SP- /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /MERGETASKS="!startup"'
+            $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{A18943D2-808C-47D6-8F51-299925DCE31C}_is1'
+            $reg = Get-ItemProperty $key
+            $path = ([string]$reg.InstallLocation).Trim().Trim('"').TrimEnd('\')
+            if (!$path.StartsWith($env:LOCALAPPDATA + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Expected per-user LocalAppData path' }
+            if ($reg.DisplayVersion -ne '1.6.2-windows.2') { throw 'Unexpected ARP DisplayVersion' }
+            Write-Host 'PASS: quiet real non-admin per-user install'
+            $uninstaller = (Get-ChildItem -LiteralPath $path -File -Filter 'unins*.exe' | Select-Object -First 1).FullName
+            Invoke-Quiet $uninstaller '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'
+            if (Test-Path $key) { throw 'Uninstall entry was not removed' }
+            Write-Host 'PASS: quiet real non-admin uninstall'
+          } catch {
+            Write-Error $_ -ErrorAction Continue
+            exit 1
+          } finally {
+            Stop-Transcript | Out-Null
+          }
+          '@
+          $script = Join-Path $qa 'verify-standard.ps1'
+          Set-Content -LiteralPath $script -Value $child -Encoding UTF8
+          $cred = [PSCredential]::new("$env:COMPUTERNAME\$username", $secure)
+          $argsText = "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -File `"$script`""
+          $r = Start-Process -FilePath (Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe') -Credential $cred -LoadUserProfile -ArgumentList $argsText -WorkingDirectory $qa -Wait -PassThru
+          $log = Join-Path $qa 'result.log'
+          if (Test-Path $log) { Get-Content -LiteralPath $log }
+          if ($r.ExitCode -ne 0 -or !(Test-Path $log)) { throw "Standard-user preflight failed: $($r.ExitCode)" }
