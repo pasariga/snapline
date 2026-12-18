@@ -45,6 +45,7 @@ jobs:
           $manifest = Join-Path $env:RUNNER_TEMP 'snapline-manifest'
           New-Item -ItemType Directory -Path $manifest -Force | Out-Null
           @'
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.12.0.schema.json
           PackageIdentifier: pasariga.SnaplineWindows
           PackageVersion: 1.6.2-windows.2
           DefaultLocale: en-US
@@ -52,6 +53,7 @@ jobs:
           ManifestVersion: 1.12.0
           '@ | Set-Content -LiteralPath (Join-Path $manifest 'pasariga.SnaplineWindows.yaml') -Encoding utf8
           @'
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
           PackageIdentifier: pasariga.SnaplineWindows
           PackageVersion: 1.6.2-windows.2
           InstallerType: inno
@@ -71,6 +73,7 @@ jobs:
           ManifestVersion: 1.12.0
           '@ | Set-Content -LiteralPath (Join-Path $manifest 'pasariga.SnaplineWindows.installer.yaml') -Encoding utf8
           @'
+          # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.12.0.schema.json
           PackageIdentifier: pasariga.SnaplineWindows
           PackageVersion: 1.6.2-windows.2
           PackageLocale: en-US
