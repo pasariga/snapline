@@ -67,3 +67,7 @@ This code follows the repository's [MIT license](../LICENSE) and the existing Sn
 X11 桌面下“监听图片”默认关闭，确认后才收集所有应用新复制的图片，可能包括隐私内容。收起或自动收起后仍监听，停止、最小化或打开报告即关闭监听。清空截图架会停止监听，但不影响报告和系统剪贴板。截图架仅在内存保留最近 8 张去重图片，规范化 PNG 合计不超过 32 MiB，超过时淘汰旧图。关闭程序会丢失草稿。若导出失败，请选择支持硬链接且未同步的本地私有目录，并使用新文件名。
 
 程序不主动截屏，不注册全局快捷键。Wayland 在切回窗口时可能重新提供旧的剪贴板图片。Snapline 在原生 Wayland 后端或被识别为 Wayland 会话的 X11 后端中不启用自动监听。请切回窗口后手动粘贴、拖入图片，或在报告编辑器里选择文件；窗口置顶也可能受桌面限制。没有托盘时使用任务切换器。真实桌面和办公套件兼容性仍待验证。
+
+### Optional offline OCR / 可选离线识别
+
+See [OCR.md](OCR.md) or the installed /usr/share/snapline-preview/OCR.md. 随包文档说明如何按语言安装固定模型、离线使用及保留原图。

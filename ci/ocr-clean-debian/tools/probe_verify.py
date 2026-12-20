@@ -48,7 +48,7 @@ def check_state(state):
             assert receipt['state']=='review' and receipt['rows']==BEFORE,receipt
         else:
             assert receipt['state']=='unavailable' and receipt.get('reason')=={
-                'missing':'models_or_engine_missing','corrupt':'offline_run_failed'}[state],receipt
+                'missing':'model_missing','corrupt':'model_hash_mismatch'}[state],receipt
         print(json.dumps({'state':state,'models_sha256':shas,'wall_ms_including_setup':round((time.monotonic()-start)*1000,2),
                           'worker_wait4_peak_rss_kib':usage.ru_maxrss,'receipt':receipt},ensure_ascii=False),flush=True)
 

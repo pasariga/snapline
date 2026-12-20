@@ -29,6 +29,7 @@ Section: graphics
 Priority: optional
 Architecture: all
 Depends: python3 (>= 3.10), python3-pyside6.qtwidgets | python3-pyside2.qtwidgets, python3-pil (>= 11)
+Suggests: tesseract-ocr, libseccomp2
 Maintainer: Snapline Project <265475164+pasariga@users.noreply.github.com>
 Description: local screenshot shelf and editable picture reports (preview)
  Arrange screenshots and export an editable DOCX without uploading images.
@@ -60,6 +61,8 @@ Categories=Graphics;Utility;
 DESKTOP
 install -m 0644 "$src/../LICENSE" "$root/usr/share/doc/snapline-preview/copyright"
 install -m 0644 "$src/README.md" "$root/usr/share/doc/snapline-preview/README.md"
+install -m 0755 "$src/install-ocr-models.sh" "$root/usr/bin/snapline-preview-ocr-models"
+install -D -m 0644 "$src/OCR.md" "$root/usr/share/snapline-preview/OCR.md"
 dpkg-deb --root-owner-group --build "$root" "$work/build.deb"
 # Expose only a complete package and never overwrite a concurrent build.
 ln -T -- "$work/build.deb" "$dest"

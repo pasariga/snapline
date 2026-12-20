@@ -26,6 +26,7 @@ class OcrDialog(W.QDialog):
         self.language=W.QComboBox()
         self.language.addItem(t('English and Simplified Chinese','英文和简体中文'),'eng+chi_sim')
         self.language.addItem(t('English','英文'),'eng')
+        self.language.addItem(t('Simplified Chinese','简体中文'),'chi_sim')
         self.start=W.QPushButton(t('Recognize locally','本地识别'))
         self.start.clicked.connect(self.run)
         self.layout_mode.currentIndexChanged.connect(self._options_changed)
@@ -113,7 +114,7 @@ class OcrDialog(W.QDialog):
                                   '截图超出本地文字识别限制，仍可导出原图。'))
             return
         worker=Path(__file__).with_name('ocr_worker.py')
-        model_path=Path(os.environ.get('SNAPLINE_OCR_MODEL_DIR',str(Path.home()/'.local/share/Snapline/ocr-4.1.0')))
+        model_path=Path(os.environ.get('SNAPLINE_OCR_MODEL_DIR') or Path.home()/'.local/share/Snapline/ocr-4.1.0')
         p=C.QProcess(self);self.proc=p
         p.setProgram(sys.executable)
         p.setArguments(['-I','-B',str(worker),'--models',str(model_path),
@@ -174,8 +175,19 @@ class OcrDialog(W.QDialog):
         state=result.get('state')
         if state!='review':
             if state=='unavailable':
-                note=t('Offline OCR unavailable. Check the pinned local model files or keep only the image.',
-                       '离线识别不可用。请检查本地固定版本模型文件，或仅保留原图。')
+                model=result.get('model')
+                label=(model+'.traineddata: ') if model in ('eng','chi_sim') else ''
+                path=Path(os.environ.get('SNAPLINE_OCR_MODEL_DIR') or Path.home()/'.local/share/Snapline/ocr-4.1.0')
+                errors={
+                    'model_directory_missing': t('Model directory not found','找不到模型目录'),
+                    'model_missing': t('Required language file missing','缺少所选语言文件'),
+                    'model_unreadable': t('Required language file not readable','无法读取所选语言文件'),
+                    'model_hash_mismatch': t('Checksum differs: damaged file or wrong model version','校验值不符：文件损坏或模型版本不匹配'),
+                    'engine_missing': t('Install the optional tesseract-ocr engine','请安装可选 tesseract-ocr 引擎'),
+                }
+                note=label+errors.get(result.get('reason'),t('Offline OCR unavailable','离线识别不可用'))
+                note+=' ('+str(path)+'). '+t('See /usr/share/snapline-preview/OCR.md. You can keep just the image.',
+                                              '请查阅 /usr/share/snapline-preview/OCR.md；仍可仅保留原图。')
             elif state=='cancelled':
                 note=t('Recognition stopped. No draft text will be exported.','识别已停止，不会导出候选文字。')
             else:

@@ -34,11 +34,25 @@ TRUSTED = {
 'eng':'7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2',
 'chi_sim':'a5fcb6f0db1e1d6d8522f39db4e848f05984669172e584e8d76b6b3141e1f730',
 }
-def verify_models(model_dir):
-    for name,want in TRUSTED.items():
-        p=model_dir/(name+'.traineddata')
-        with p.open('rb') as f: actual=hashlib.file_digest(f,'sha256').hexdigest()
-        if actual!=want:raise ValueError(f'Tesseract {name} model hash mismatch')
+class ModelError(Exception):
+    def __init__(self, reason, model=None):
+        self.reason, self.model = reason, model
+
+def verify_models(model_dir, language):
+    if not model_dir.is_dir():
+        raise ModelError('model_directory_missing')
+    for name in language.split('+'):  # restricted by argparse
+        try:
+            with (model_dir / (name + '.traineddata')).open('rb') as f:
+                digest = hashlib.sha256()
+                for part in iter(lambda: f.read(262144), b''):
+                    digest.update(part)
+        except FileNotFoundError:
+            raise ModelError('model_missing', name)
+        except OSError:
+            raise ModelError('model_unreadable', name)
+        if digest.hexdigest() != TRUSTED[name]:
+            raise ModelError('model_hash_mismatch', name)
 def tess(im, language, psm, model_dir):
     b=io.BytesIO();im.save(b,'PNG')
     cmd=['/usr/bin/tesseract','stdin','stdout','--tessdata-dir',str(model_dir),'-l',language,'--psm',str(psm),'-c','tessedit_create_tsv=1']
@@ -169,11 +183,11 @@ def main():
     parser=argparse.ArgumentParser(description='One selected Snapline picture, evaluated offline.')
     parser.add_argument('--models',type=Path,required=True)
     parser.add_argument('--mode',choices=('text','grid'),required=True)
-    parser.add_argument('--language',choices=('eng','eng+chi_sim'),required=True)
+    parser.add_argument('--language',choices=('eng','chi_sim','eng+chi_sim'),required=True)
     args=parser.parse_args()
     os.setsid()  # separate group for cancellation, including the Tesseract subprocess
     enforce()
-    verify_models(args.models)
+    verify_models(args.models,args.language)
     png=sys.stdin.buffer.read(24_000_001)
     if not 0<len(png)<=24_000_000:raise ValueError('Picture exceeds OCR cap')
     with Image.open(io.BytesIO(png),formats=('PNG',)) as source:
@@ -186,7 +200,9 @@ def main():
 if __name__=='__main__':
     try:
         main()
+    except ModelError as exc:
+        print(json.dumps({'state':'unavailable','reason':exc.reason,'model':exc.model}))
     except FileNotFoundError:
-        print(json.dumps({'state':'unavailable','reason':'models_or_engine_missing'}))
+        print(json.dumps({'state':'unavailable','reason':'engine_missing'}))
     except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
         print(json.dumps({'state':'unavailable','reason':'offline_run_failed'}))
