@@ -19,11 +19,12 @@
 | --- | --- | --- |
 | Windows x64 | [Installer or portable executable](https://github.com/pasariga/snapline/releases/tag/v1.7.0-windows.preview.1) | Unsigned. Separate preview settings; Simplified Chinese UI and editable DOCX. |
 | macOS 14+ | [Universal DMG](https://github.com/pasariga/snapline/releases/tag/v1.7.0-macos.preview.1) | Developer preview, ad hoc signed, not notarized. Intel runtime has not been verified. |
-| Debian 13 | [.deb and checksum instructions](https://github.com/pasariga/snapline/releases/tag/v1.7.0-linux.preview.2) | On Wayland, paste or drop explicitly. On X11, clipboard watching is opt-in. No AppImage. |
+| Debian 13 | [Image reports (Preview 2)](https://github.com/pasariga/snapline/releases/tag/v1.7.0-linux.preview.2) | On Wayland, paste or drop explicitly. On X11, clipboard watching is opt-in. No AppImage. |
+| Debian 13 amd64 | [Optional local OCR (Preview 3)](https://github.com/pasariga/snapline/releases/tag/v1.7.0-linux.ocr.preview.3) | No models are bundled. Choose English, Simplified Chinese, or both; the release notes include installation and checksum instructions. |
 
 Read the linked release notes for checksums and platform-specific install steps. A successful CI run is not a published download.
 
-**Debian preview DOCX:** Report titles and captions are editable in a word processor. The original screenshots are embedded as images; text, tables and columns inside them are not converted into editable document elements.
+**Debian preview DOCX:** Both previews keep the original screenshot and let you edit titles and captions. Preview 2 embeds the image only. With OCR enabled in Preview 3, you can also review recognized text or ruled tables and export them as editable Word content. Complex layouts, merged cells and low-resolution images may need correction or may not be recognized.
 
 ![Three sample screenshots on the Snapline Windows shelf, with the Clear all button at the right](docs/windows-shelf.jpg)
 

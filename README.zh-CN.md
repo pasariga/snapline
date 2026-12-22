@@ -19,11 +19,12 @@
 | --- | --- | --- |
 | Windows x64 | [安装版或便携版](https://github.com/pasariga/snapline/releases/tag/v1.7.0-windows.preview.1) | 未签名，采用独立配置；支持简体中文界面和可编辑 DOCX。 |
 | macOS 14+ | [通用 DMG](https://github.com/pasariga/snapline/releases/tag/v1.7.0-macos.preview.1) | 开发者预览，仅临时签名，未经公证。尚未在 Intel Mac 上实测。 |
-| Debian 13 | [.deb 与校验步骤](https://github.com/pasariga/snapline/releases/tag/v1.7.0-linux.preview.2) | Wayland 使用主动粘贴或拖入。X11 剪贴板监听须手动开启。没有 AppImage。 |
+| Debian 13 | [图片报告（预览版 2）](https://github.com/pasariga/snapline/releases/tag/v1.7.0-linux.preview.2) | Wayland 使用主动粘贴或拖入。X11 剪贴板监听须手动开启。没有 AppImage。 |
+| Debian 13 amd64 | [可选本地 OCR（预览版 3）](https://github.com/pasariga/snapline/releases/tag/v1.7.0-linux.ocr.preview.3) | 不附带模型。可选择英语、简体中文或双语；发行说明附安装与校验步骤。 |
 
 校验值和安装方式见对应发行页。CI 构建通过不代表已经发布可下载的版本。
 
-**Debian 预览版的 DOCX：** 报告标题和图注可在文字处理软件中直接编辑。截图按原图嵌入，图中的文字、表格和分栏不会转换为可编辑的文档元素。
+**Debian 预览版的 DOCX：** 两版都保留原始截图，报告标题和图注均可编辑。预览版 2 仅嵌入图片。预览版 3 启用 OCR 后，还可核对识别出的文字或带框线的表格，并导出为可编辑的 Word 内容。复杂布局、合并单元格和低清图片可能需要人工修正，也可能无法识别。
 
 ![Windows 版 Snapline 晾衣杆上挂着三张示例图，右侧显示清空按钮](docs/windows-shelf.jpg)
 
